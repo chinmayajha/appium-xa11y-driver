@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { App, type Element, type Rect } from '@crowecawcaw/xa11y';
@@ -21,6 +22,21 @@ const pidByName = (name: string) => App.byName(name, { timeout: 0 }).then((app) 
 const runningPid = (appId: string) => pidByName(appId)
   .catch(() => (appId.includes('/') ? pidByName(path.basename(appId)) : undefined))
   .catch(() => undefined);
+
+// Chromium builds the web tree of an Electron or CEF app only when the app starts with this flag and AT-SPI is on.
+const RENDERER_FLAG = '--force-renderer-accessibility';
+
+/** Whether the executable is a Chromium app (Electron, CEF): its real folder holds Chromium's resource packs. A snap or flatpak app is not found. */
+function isChromium(app: string): boolean {
+  const exe = app.includes('/') ? app : (process.env.PATH ?? '').split(':').map((dir) => path.join(dir, app)).find((p) => existsSync(p));
+  try {
+    const dir = path.dirname(realpathSync(exe ?? ''));
+    return existsSync(path.join(dir, 'resources.pak'))
+      && (existsSync(path.join(dir, 'chrome_100_percent.pak')) || existsSync(path.join(dir, 'libffmpeg.so')));
+  } catch {
+    return false;
+  }
+}
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,7 +97,9 @@ async function stopped(pid: number, deadline: number): Promise<boolean> {
 
 /** Starts the app; undefined when the started process exits with code 0 and shows no window. */
 async function start(app: string, args: string[], deadline: number): Promise<number | undefined> {
-  const started = await spawnApp(app, args);
+  const chromium = isChromium(app);
+  const all = chromium && !args.includes(RENDERER_FLAG) ? [...args, RENDERER_FLAG] : args;
+  const started = await spawnApp(app, all, chromium ? { ...process.env, ACCESSIBILITY_ENABLED: '1' } : process.env);
   const shown = await shownBy(started.pid, app, deadline);
   if (shown !== undefined) {
     return shown;
