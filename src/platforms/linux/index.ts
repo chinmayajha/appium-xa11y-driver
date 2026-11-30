@@ -6,7 +6,7 @@ import { errors } from 'appium/driver';
 import { activateWindow, groupRuns, keyUps, lineWheel, mouseDown, mouseUp, moveTo, quitGroup, rawString, spawnApp, startedAt, tap } from '../common';
 import { NO_FRAME, type Frame, type Platform } from '../platform';
 import { isGtk4, windowExtents } from './atspi';
-import { frameExtents } from './x11';
+import { activeWindowPid, frameExtents } from './x11';
 
 const NO_POSITION = -2147483648;
 // The shadow changes when the window gains or loses focus, so one read serves only one burst of lookups.
@@ -209,7 +209,11 @@ async function windowShadow(win: Element): Promise<Frame> {
 }
 
 async function hasActiveWindow(app: App): Promise<boolean> {
-  return (await app.windows().catch(() => [])).some((w) => w.active);
+  if ((await app.windows().catch(() => [])).some((w) => w.active)) {
+    return true;
+  }
+  // Chromium (Electron, CEF) never marks its frame active over AT-SPI, so the window manager decides.
+  return app.pid !== null && await activeWindowPid().then((pid) => pid === app.pid, () => false);
 }
 
 export const linux: Platform = {
