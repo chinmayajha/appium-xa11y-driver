@@ -86,6 +86,8 @@ async function newestPid(bundleId: string, bundle: string, before: Set<number>, 
 
 // Chromium builds the accessibility tree of web content only on request, so a web app shows an empty window without it.
 const RENDERER_FLAG = '--force-renderer-accessibility';
+// Without it, an AppKit app opens the windows of its last run again. A Chromium or Gecko app keeps its own session and would open the leftover YES as a file.
+const PERSISTENCE_FLAG = '-ApplePersistenceIgnoreState';
 type Chromium = 'electron' | 'cef';
 
 function chromiumOf(bundle: string): Chromium | undefined {
@@ -94,6 +96,14 @@ function chromiumOf(bundle: string): Chromium | undefined {
     return 'electron';
   }
   return existsSync(path.join(frameworks, 'Chromium Embedded Framework.framework')) ? 'cef' : undefined;
+}
+
+/** Whether the app is built on Chromium (Electron, CEF, Chrome, Edge, Brave) or Gecko (Firefox), which read their own arguments. */
+function ownSession(bundle: string): boolean {
+  const frameworks = path.join(bundle, 'Contents', 'Frameworks');
+  const names = existsSync(frameworks) ? readdirSync(frameworks) : [];
+  return names.some((name) => existsSync(path.join(frameworks, name, 'Resources', 'resources.pak')))
+    || existsSync(path.join(bundle, 'Contents', 'MacOS', 'XUL'));
 }
 
 /** Whether a running Chromium app gives its web tree: it started with the flag, or Electron takes AXManualAccessibility. */
@@ -172,7 +182,8 @@ export const mac: Platform = {
       await stop(pid, timeoutMs);
       before = await runningPids(id, bundle);
     }
-    const all = chromium && !args.includes(RENDERER_FLAG) ? [...args, RENDERER_FLAG] : args;
+    const own = chromium ? [RENDERER_FLAG] : ownSession(bundle) ? [] : [PERSISTENCE_FLAG, 'YES'];
+    const all = own.length && !args.includes(own[0]) ? [...args, ...own] : args;
     await run('open', ['-n', '-a', bundle, ...(all.length ? ['--args', ...all] : [])]);
     return newestPid(id, bundle, before, timeoutMs);
   },

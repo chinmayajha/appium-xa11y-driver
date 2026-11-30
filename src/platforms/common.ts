@@ -61,9 +61,9 @@ export interface Spawned {
   exitCode: Promise<number | null>;
 }
 
-export function spawnApp(app: string, args: string[]): Promise<Spawned> {
+export function spawnApp(app: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<Spawned> {
   return new Promise((resolve, reject) => {
-    const child = spawn(app, args, { detached: true, stdio: 'ignore' });
+    const child = spawn(app, args, { detached: true, stdio: 'ignore', env });
     const exitCode = new Promise<number | null>((r) => child.once('exit', (code) => r(code)));
     child.once('error', (e) => reject(new errors.SessionNotCreatedError(`Could not start '${app}': ${e.message}`)));
     child.once('spawn', () => {
