@@ -4,6 +4,8 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.5]
+
 ### Changed
 
 - On macOS, the driver starts an app with `-ApplePersistenceIgnoreState YES`, so the app does not open the windows of its last run again. A Chromium or Gecko app (Electron, CEF, Chrome, Edge, Brave, Firefox) does not get it, because it keeps its own session. When `appium:appArguments` sets it, the driver does not add it.
