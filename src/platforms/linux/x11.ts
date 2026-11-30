@@ -217,3 +217,10 @@ export async function frameExtents(pid: number, title: string): Promise<Frame | 
   const [left = 0, right = 0, top = 0, bottom = 0] = await x.cardinals(matches[0], '_GTK_FRAME_EXTENTS');
   return { left, right, top, bottom };
 }
+
+/** The process of the window the window manager has active, or undefined when none is or X11 cannot say. */
+export async function activeWindowPid(): Promise<number | undefined> {
+  const x = await x11();
+  const [active] = await x.cardinals(x.root, '_NET_ACTIVE_WINDOW');
+  return active ? (await x.cardinals(active, '_NET_WM_PID'))[0] : undefined;
+}
