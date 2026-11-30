@@ -62,6 +62,8 @@ export class Input {
   async type(text: string, id?: string): Promise<void> {
     await this.front();
     const el = id === undefined ? undefined : await this.focus(id);
+    // A field that reports its focus must still hold it when Raw text goes out, or the text reaches another control.
+    let watch = id !== undefined && await this.hasFocus(id);
     let viaValue = this.platform.typeTextMovesCaret && Boolean(el && (el.editable || el.actions.includes('set_value')));
     // A single-line field drops a line break from its value, so Return and Tab go to it as keys.
     const singleLine = el !== undefined && !MULTILINE_ROLES.has(el.role);
@@ -78,7 +80,7 @@ export class Input {
         run += ch;
         continue;
       }
-      if (await this.typeRun(run, viaValue ? el : undefined, id)) {
+      if (await this.typeRun(run, viaValue ? el : undefined, id, watch)) {
         await new Promise((r) => setTimeout(r, KEY_AFTER_VALUE_MS));
       }
       // The app gets Raw input after accessibility calls that come later, so the text after a Raw key stays Raw to keep its order.
@@ -86,8 +88,10 @@ export class Input {
       run = '';
       await this.guard();
       await this.platform.pressKey(this.sim, key);
+      // A Raw Tab or Return can move the focus on purpose.
+      watch = false;
     }
-    await this.typeRun(run, viaValue ? el : undefined, id);
+    await this.typeRun(run, viaValue ? el : undefined, id, watch);
   }
 
   private async focus(id: string): Promise<Element> {
@@ -97,7 +101,7 @@ export class Input {
   }
 
   /** Types the run through the element's value, or as Raw input when there is no element, it refuses, or its value stays the same; true when the value took it. */
-  private async typeRun(run: string, el?: Element, id?: string): Promise<boolean> {
+  private async typeRun(run: string, el?: Element, id?: string, watch = false): Promise<boolean> {
     if (!run) {
       return false;
     }
@@ -105,8 +109,18 @@ export class Input {
       return true;
     }
     await this.guard();
+    if (watch && !(await this.hasFocus(id as string))) {
+      throw new errors.InvalidElementStateError('The field lost keyboard focus before the text was typed, so nothing was sent');
+    }
     await this.sim.typeText(run);
+    if (watch && !(await this.hasFocus(id as string))) {
+      throw new errors.InvalidElementStateError('The field lost keyboard focus while the text was typed, so some of the text can be in a different control');
+    }
     return false;
+  }
+
+  private hasFocus(id: string): Promise<boolean> {
+    return this.tree.element(id).then((e) => e.focused === true, () => false);
   }
 
   // Some apps (Mac Catalyst apps such as WhatsApp) accept the accessibility call and ignore it.
