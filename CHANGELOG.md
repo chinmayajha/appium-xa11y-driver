@@ -4,6 +4,15 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- On macOS, the driver starts an app with `-ApplePersistenceIgnoreState YES`, so the app does not open the windows of its last run again. A Chromium or Gecko app (Electron, CEF, Chrome, Edge, Brave, Firefox) does not get it, because it keeps its own session. When `appium:appArguments` sets it, the driver does not add it.
+- On Linux, the driver starts a Chromium app (Electron or CEF) with `--force-renderer-accessibility` and `ACCESSIBILITY_ENABLED=1`, so its web content is in the Page source. The driver finds a Chromium app by the resource packs next to its executable, so it does not find a snap or flatpak app. Start such an app with the flag in `appium:appArguments`. Chromium does not mark its window active over AT-SPI, so Raw typing into such an app still fails on Linux.
+
+### Fixed
+
+- Send keys that goes out as Raw input fails with `invalid element state` when the field loses keyboard focus before or while the driver types. Before, the command passed and the text could go to a different control. A field that does not report its focus is not checked, and after a Raw Tab or Return in the text the field is not checked again.
+
 ## [0.1.4]
 
 ### Added
