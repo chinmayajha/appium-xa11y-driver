@@ -6,6 +6,7 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ### Fixed
 
+- Send keys into an empty password field types the text once. A password field takes the text through the accessibility API and shows no value, so before, the driver also typed the text as Raw input and the field held it twice.
 - In send keys, the driver waits 50 ms after each Raw key. Before, LibreOffice Calc read three Tab keys sent together as one.
 
 ## [0.1.5]

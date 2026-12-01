@@ -108,17 +108,20 @@ export class Input {
     if (!run) {
       return false;
     }
-    if (el && id !== undefined && await this.typedByValue(run, el, id)) {
+    const byValue = el && id !== undefined ? await this.typedByValue(run, el, id) : 'refused';
+    if (byValue === 'took') {
       return true;
     }
     await this.guard();
-    if (watch && !(await this.hasFocus(id as string))) {
-      throw new errors.InvalidElementStateError('The field lost keyboard focus before the text was typed, so nothing was sent');
+    await this.keepsFocus(watch, id, 'The field lost keyboard focus before the text was typed, so nothing was sent');
+    if (byValue === 'unseen') {
+      // A password field took the text and hides it; it was empty before, so emptying it loses nothing and types the text once.
+      const all = parseChord('primary+a', this.platform.primaryModifier);
+      await pressChord(this.platform, this.sim, all.key, all.held);
+      await this.platform.pressKey(this.sim, 'Backspace');
     }
     await this.sim.typeText(run);
-    if (watch && !(await this.hasFocus(id as string))) {
-      throw new errors.InvalidElementStateError('The field lost keyboard focus while the text was typed, so some of the text can be in a different control');
-    }
+    await this.keepsFocus(watch, id, 'The field lost keyboard focus while the text was typed, so some of the text can be in a different control');
     return false;
   }
 
@@ -126,20 +129,30 @@ export class Input {
     return this.tree.element(id).then((e) => e.focused === true, () => false);
   }
 
-  // Some apps (Mac Catalyst apps such as WhatsApp) accept the accessibility call and ignore it.
-  private async typedByValue(run: string, el: Element, id: string): Promise<boolean> {
+  private async keepsFocus(watch: boolean, id: string | undefined, lost: string): Promise<void> {
+    if (watch && !(await this.hasFocus(id as string))) {
+      throw new errors.InvalidElementStateError(lost);
+    }
+  }
+
+  /**
+   * Whether the value took the run. Some apps (Mac Catalyst apps such as WhatsApp) accept the accessibility call and ignore it,
+   * and a password field takes it and shows no value: an empty field that stays empty is 'unseen', either of the two.
+   */
+  private async typedByValue(run: string, el: Element, id: string): Promise<'took' | 'unseen' | 'refused'> {
     const before = el.value ?? '';
     if (!(await el.typeText(run).then(() => true, () => false))) {
-      return false;
+      return 'refused';
     }
+    let after: string | undefined;
     for (const wait of VALUE_SETTLE_MS) {
       await new Promise((r) => setTimeout(r, wait));
-      const after = await this.tree.element(id).then((e) => e.value ?? '', () => undefined);
+      after = await this.tree.element(id).then((e) => e.value ?? '', () => undefined);
       if (after !== before) {
-        return true;
+        return 'took';
       }
     }
-    return false;
+    return before === '' && after === '' ? 'unseen' : 'refused';
   }
 
   async clear(id: string): Promise<void> {
