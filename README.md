@@ -111,7 +111,7 @@ Bounds, screenshots and pointer actions use one space: the Desktop coordinates o
 
 ### Input
 
-The driver uses an Accessibility action first. Send keys to an editable element sets the text through the accessibility API, and a click on a button uses its press action. Then the app can stay behind other windows. On Windows, send keys is Raw input (see Known gaps).
+The driver uses an Accessibility action first. Send keys to an editable element sets the text through the accessibility API, and a click on a button uses its press action. Then the app can stay behind other windows. On Windows, send keys is Raw input (see Known gaps), and a click on a button, link or menu item is a Raw click, because a WinForms press that opens a message box blocks the app's accessibility until the box closes.
 
 Chords, `xa11y: typeText`, W3C actions and clicks on elements with no press action are Raw input. A special key in send keys, for example Backspace, is Raw input too, and the text after it is also Raw input, so that all of it arrives in order. The OS sends Raw input to the frontmost app. So the driver sends Raw input only when the Session app is frontmost. Before a click or send keys, the driver brings the Session app to the front. If a different app stays in front, for example a system alert, the command fails with `invalid element state` and sends nothing. In send keys to a field that has one line, Return and Tab are keys. Send keys does not hold a modifier key: for a key combination, use `xa11y: chord`. Send keys with the W3C NULL key (U+E000) fails with `invalid argument`.
 

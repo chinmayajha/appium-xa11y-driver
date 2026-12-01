@@ -75,6 +75,10 @@ export interface Platform {
   readonly settleAfterReleaseMs: number;
   /** Whether the element typeText of xa11y leaves the caret after the text it inserts; when not, typing goes as Raw input. */
   readonly typeTextMovesCaret: boolean;
+  /** Roles whose click on the screen is a Raw click; their press action is then only for an element that shows no point to click. */
+  readonly inputClickRoles: ReadonlySet<string>;
+  /** Actions that a click runs before press when the element lists them, where press does something else than a click (opens a list item). */
+  readonly clickActions: ReadonlyArray<'select' | 'toggle'>;
   /** Ask the process, and on Linux its process group, to quit. */
   terminate(pid: number): void;
   /** When the process started, or undefined when it does not run or the OS cannot tell; it tells a process from a later one with the same pid. */

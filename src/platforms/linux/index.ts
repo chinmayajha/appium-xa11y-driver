@@ -248,6 +248,8 @@ export const linux: Platform = {
   // GTK 4 loses a click when the pointer moves on in the same main-loop turn as the previous release (10 ms was enough on Xvfb).
   settleAfterReleaseMs: 50,
   typeTextMovesCaret: true,
+  inputClickRoles: new Set(),
+  clickActions: [],
   terminate: quitGroup,
   startedAt,
   runningPid,

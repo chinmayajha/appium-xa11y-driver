@@ -1,6 +1,6 @@
 import { inputSim, type Element, type Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
-import type { Platform } from '../platforms';
+import type { Platform, Point } from '../platforms';
 import type { Screen } from '../screen';
 import type { Target } from '../target';
 import type { Tree } from '../tree';
@@ -19,6 +19,8 @@ const MULTILINE_ROLES = new Set(['text_area', 'web_area']);
 const ACTIVATED_SETTLE_MS = 250;
 // An app reads a value set through accessibility after a Raw key sent at once (Calendar's quick event drops the Return).
 const KEY_AFTER_VALUE_MS = 300;
+// A drop-down item sits in a list inside the combo box.
+const DROP_DOWN_DEPTH = 2;
 // An app reads Raw keys sent at once as one (LibreOffice Calc moved one cell for three Tabs).
 const RAW_KEY_GAP_MS = 50;
 
@@ -35,6 +37,16 @@ function keyFor(ch: string, viaValue: boolean): string | undefined {
   return viaValue ? undefined : CONTROL_KEYS[ch];
 }
 
+async function inDropDown(el: Element): Promise<boolean> {
+  let p = await el.parent();
+  for (let depth = 0; p && depth < DROP_DOWN_DEPTH; depth++, p = await p.parent()) {
+    if (p.role === 'combo_box') {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Accessibility actions first, Raw input second, and Raw input only while the Session app is frontmost. */
 export class Input {
   private sim = inputSim();
@@ -46,6 +58,18 @@ export class Input {
   async click(id: string): Promise<void> {
     await this.front();
     const el = await this.tree.element(id);
+    const at = this.platform.inputClickRoles.has(el.role) ? await this.tree.visibleCenter(id).catch(() => undefined) : undefined;
+    if (at) {
+      return this.rawClickAt(at);
+    }
+    const semantic = this.platform.clickActions.find((a) => el.actions.includes(a));
+    if (semantic === 'toggle') {
+      return el.toggle();
+    }
+    // Select leaves a drop-down list open, and press chooses the item and closes it.
+    if (semantic === 'select' && !(await inDropDown(el))) {
+      return el.select();
+    }
     // Some elements list press and refuse it (a text field in Calendar).
     if (el.actions.includes('press') && await el.press().then(() => true, () => false)) {
       return;
@@ -54,7 +78,10 @@ export class Input {
   }
 
   private async rawClick(id: string): Promise<void> {
-    const at = await this.tree.visibleCenter(id);
+    await this.rawClickAt(await this.tree.visibleCenter(id));
+  }
+
+  private async rawClickAt(at: Point): Promise<void> {
     await this.guard(true);
     this.state.synced = false;
     await this.sim.click([at.x, at.y]);
