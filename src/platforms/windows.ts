@@ -120,6 +120,10 @@ export const windows: Platform = {
   settleAfterReleaseMs: 0,
   // Notepad: typeText('ab') then typeText('c') gives 'cab'.
   typeTextMovesCaret: false,
+  // A WinForms Invoke that opens a MessageBox returns when the box closes, and UI Automation answers no other call to the app until then.
+  inputClickRoles: new Set(['button', 'link', 'menu_item', 'split_button']),
+  // Invoke opens a list item (Windows asks which app opens a file in 7-Zip); a click only selects it.
+  clickActions: ['toggle', 'select'],
   terminate: quit,
   startedAt: async (pid) => (await processInfo(pid))?.created,
   async runningPid(appId) {

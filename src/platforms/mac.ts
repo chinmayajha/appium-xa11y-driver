@@ -240,6 +240,8 @@ export const mac: Platform = {
   menuButtonTypes: new Set(['AXPopUpButton']),
   settleAfterReleaseMs: 0,
   typeTextMovesCaret: true,
+  inputClickRoles: new Set(),
+  clickActions: [],
   terminate: quit,
   startedAt,
   async runningPid(appId) {

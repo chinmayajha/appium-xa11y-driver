@@ -4,6 +4,11 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- On Windows, a click on a button, link, menu item or split button is a Raw click at the centre of its visible part. Before, the click used the UI Automation Invoke action. A WinForms Invoke that opens a message box returns only when the box closes, and until then the app answers no other UI Automation call. So each click that opened a message box made the next commands fail with `UIA_E_TIMEOUT` for about 40 s.
+- On Windows, a click on a check box toggles it, and a click on a list item, tab or radio button selects it. Before, the click used Invoke, which opens a list item: in 7-Zip, a click on a file opened it. A click on an item of a drop-down list still uses Invoke, which chooses the item and closes the list.
+
 ### Fixed
 
 - Send keys into an empty password field types the text once. A password field takes the text through the accessibility API and shows no value, so before, the driver also typed the text as Raw input and the field held it twice.
