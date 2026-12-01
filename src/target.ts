@@ -167,8 +167,17 @@ export class Target {
     }
   }
 
+  /** The app's windows; none once the app has quit, whose accessibility bus the platform then refuses. */
   async windows(): Promise<Array<Pick<Element, 'name' | 'role' | 'active' | 'bounds'>>> {
-    return (await this.app.windows()).map((w) => ({ name: w.name, role: w.role, active: w.active, bounds: w.bounds }));
+    const app = this.app;
+    try {
+      return (await app.windows()).map((w) => ({ name: w.name, role: w.role, active: w.active, bounds: w.bounds }));
+    } catch (e) {
+      if (app.pid !== null && await this.platform.startedAt(app.pid) === undefined) {
+        return [];
+      }
+      throw e;
+    }
   }
 
   async list(): Promise<Array<{ pid: number | null; name: string; foreground: boolean }>> {
