@@ -19,6 +19,8 @@ const MULTILINE_ROLES = new Set(['text_area', 'web_area']);
 const ACTIVATED_SETTLE_MS = 250;
 // An app reads a value set through accessibility after a Raw key sent at once (Calendar's quick event drops the Return).
 const KEY_AFTER_VALUE_MS = 300;
+// An app reads Raw keys sent at once as one (LibreOffice Calc moved one cell for three Tabs).
+const RAW_KEY_GAP_MS = 50;
 
 /** A W3C key code that stands for a character, such as the numpad keys, becomes that character. */
 function typedChar(ch: string): string {
@@ -88,6 +90,7 @@ export class Input {
       run = '';
       await this.guard();
       await this.platform.pressKey(this.sim, key);
+      await new Promise((r) => setTimeout(r, RAW_KEY_GAP_MS));
       // A Raw Tab or Return can move the focus on purpose.
       watch = false;
     }

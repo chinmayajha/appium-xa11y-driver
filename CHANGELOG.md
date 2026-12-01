@@ -4,6 +4,10 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+
+- In send keys, the driver waits 50 ms after each Raw key. Before, LibreOffice Calc read three Tab keys sent together as one.
+
 ## [0.1.5]
 
 ### Changed
