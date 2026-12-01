@@ -8,6 +8,7 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 - Send keys into an empty password field types the text once. A password field takes the text through the accessibility API and shows no value, so before, the driver also typed the text as Raw input and the field held it twice.
 - In send keys, the driver waits 50 ms after each Raw key. Before, LibreOffice Calc read three Tab keys sent together as one.
+- When the Session app has quit, `xa11y: listWindows` gives an empty list. Before, on Linux, the command failed with an AT-SPI error, so a client could not see that the app had quit.
 
 ## [0.1.5]
 
