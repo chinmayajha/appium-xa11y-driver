@@ -190,7 +190,8 @@ Read [ARCHITECTURE.md](https://github.com/chinmayajha/appium-xa11y-driver/blob/m
 - Windows: proven only on Windows Server 2022, with Notepad and the classic Calculator. Not run on Windows 10 or 11, where `calc.exe` starts a different Calculator app.
 - Windows: send keys is Raw input. The driver focuses the element first, and on Windows a focus also brings its window to the front. xa11y types through UI Automation at the caret, but it does not move the caret ([docs/xa11y-gaps.md](docs/xa11y-gaps.md), Windows item 16).
 - Windows: the xa11y binary needs the Microsoft Visual C++ 2015–2022 runtime. A clean Windows Server does not have it.
-- Linux: only X11. On Wayland, GTK 4 elements have no bounds.
+- Linux: proven only on X11, and `hosts/linux/setup.sh` prepares only an X11 session. On a Wayland session the driver knows where a window is only on Sway (`SWAYSOCK`). On other Wayland sessions (GNOME, for example) no element has bounds: `displayed` is false, and pointer actions on an element, element screenshots and window commands fail. An Accessibility click and send keys work there.
+- Linux, Sway: an element of a GTK 3 menu or popup has no bounds, and the bounds of an item in a GTK 4 popover are 6 to 7 px off. A window command moves only a floating window, and with xa11y 0.16.3 it fails for a floating window, because xa11y does not find that window in the Sway tree. With the xa11y 0.15.4 of this release, pointer actions on a Wayland session do not land on the bounds.
 - Linux: GTK 4 apps are proven on GTK 4.18 (Debian 13). On GTK 4.14 (Ubuntu 24.04), GTK 4 apps have no window and their elements have no bounds, so window commands, pointer actions and element screenshots fail. GTK 3 apps work on Ubuntu 24.04. Docker and CI use Debian 13.
 - Linux: elements have no Stable id.
 - Linux, GTK 4: AT-SPI runs an action later in the main loop of the app. If you mix an Accessibility click and Raw input, the Raw input can arrive first.

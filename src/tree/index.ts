@@ -110,7 +110,7 @@ export class Tree {
     const { el, top } = await this.resolve(id);
     let r = await this.platform.elementRect(el, top);
     if (!r) {
-      throw new errors.InvalidElementStateError(`The ${el.role} element has no bounds on the screen`);
+      throw new errors.InvalidElementStateError(`The ${el.role} element has no bounds on the screen${this.platform.unplacedHint ? `. ${this.platform.unplacedHint}` : ''}`);
     }
     // A menu item's drop-down is a popup outside the item that holds it (Help in a menu bar), so clipping stops there.
     for (let p = await el.parent(); p && p.role !== 'menu_item'; p = await p.parent()) {

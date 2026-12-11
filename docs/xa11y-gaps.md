@@ -111,6 +111,23 @@ await input.click([x, y], { count: 2 });
 
 Expected: the word under the pointer is selected. The driver sends one click at a time, 50 ms apart.
 
+### 25. Sway: a floating window is not found
+
+**Status on `main`:** open at 247ad66 (0.16.3). Fix: [xa11y #752](https://github.com/xa11y/xa11y/pull/752) (open). `collect_sway_candidates` (`xa11y-linux/src/window.rs`) takes only the nodes of type `con`, and Sway gives a floating window the type `floating_con`. So a floating window has no identity: `activate()`, `moveTo()` and `resizeTo()` fail with `native Wayland window identity was lost`, and its bounds stay at `(0, 0)`. `moveTo()` and `resizeTo()` work only on a floating window, so on Sway they cannot work.
+
+Repro on Sway 1.10: start `mousepad`, then `swaymsg '[app_id=mousepad] floating enable'`.
+
+```js
+const win = (await (await App.byName('mousepad')).windows())[0];
+await win.activate();
+```
+
+With `Some("con" | "floating_con")` in that function, the calls pass and the conformance suite with all windows floating goes from 27 to 48 of 48.
+
+### 26. Wayland: the pointer does not land on its position in 0.15.4
+
+**Status:** it does not occur with 0.16.3; the commit that fixed it is not known. With the same driver and the same element bounds on Sway, the four pointer tests of the editor suite (drag, double-click, Shift-click, a click beside a key source) fail with 0.15.4 and pass with 0.16.3.
+
 ## macOS
 
 ### 8. An app with no window is its own child

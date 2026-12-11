@@ -160,10 +160,9 @@ export class Target {
     if (rect.width == null || rect.height == null) {
       return;
     }
-    const width = rect.width + s.left + s.right;
-    const height = rect.height + s.top + s.bottom;
-    if (width !== win.bounds?.width || height !== win.bounds?.height) {
-      await win.resizeTo(width, height);
+    const shown = await this.platform.elementRect(win, win);
+    if (rect.width !== shown?.width || rect.height !== shown?.height) {
+      await win.resizeTo(rect.width + s.left + s.right, rect.height + s.top + s.bottom);
     }
   }
 

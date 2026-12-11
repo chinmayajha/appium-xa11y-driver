@@ -200,20 +200,35 @@ class X11 {
 
 const x11 = shared(() => X11.connect(process.env.DISPLAY ?? ''));
 
+/** The X11 windows of the process that the window manager lists. */
+async function windowsOf(x: X11, pid: number): Promise<number[]> {
+  const owned: number[] = [];
+  for (const w of await x.cardinals(x.root, '_NET_CLIENT_LIST')) {
+    // A window of any app can close during the scan, and its BadWindow error must not fail the lookup.
+    if (await x.cardinals(w, '_NET_WM_PID').then(([p]) => p === pid, () => false)) {
+      owned.push(w);
+    }
+  }
+  return owned;
+}
+
 /** Resolves when the X server of `DISPLAY` answers. */
 export async function serverAnswers(): Promise<void> {
   const x = await x11();
   await x.cardinals(x.root, '_NET_CLIENT_LIST');
 }
 
+/** Whether the process has an X11 window. */
+export async function ownsWindow(pid: number): Promise<boolean> {
+  return (await windowsOf(await x11(), pid)).length > 0;
+}
+
 /** The client-side shadow around the app's X11 window titled `title`, or undefined unless exactly one window matches. */
 export async function frameExtents(pid: number, title: string): Promise<Frame | undefined> {
   const x = await x11();
   const matches: number[] = [];
-  for (const w of await x.cardinals(x.root, '_NET_CLIENT_LIST')) {
-    // A window of any app can close during the scan, and its BadWindow error must not fail the lookup.
-    const owner = await x.cardinals(w, '_NET_WM_PID').then(([p]) => p, () => undefined);
-    if (owner === pid && await x.property(w, '_NET_WM_NAME').then((b) => b.toString('utf8') === title, () => false)) {
+  for (const w of await windowsOf(x, pid)) {
+    if (await x.property(w, '_NET_WM_NAME').then((b) => b.toString('utf8') === title, () => false)) {
       matches.push(w);
     }
   }
