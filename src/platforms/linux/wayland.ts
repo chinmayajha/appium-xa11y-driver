@@ -5,8 +5,12 @@ import { recent } from './recent';
 import { swayWindow } from './sway';
 import { ownsWindow } from './x11';
 
-/** The same test as xa11y, which then sends Raw input through uinput and gives bounds that are not screen positions. */
-export const WAYLAND_SESSION = process.env.XDG_SESSION_TYPE === 'wayland' && Boolean(process.env.WAYLAND_DISPLAY);
+/**
+ * The test of xa11y (`select_backend`): a Wayland display wins, unless the session names itself X11 and has an X display.
+ * xa11y then sends Raw input through uinput and gives bounds that are not screen positions.
+ */
+export const WAYLAND_SESSION = process.env.WAYLAND_DISPLAY !== undefined
+  && !(process.env.XDG_SESSION_TYPE?.toLowerCase() === 'x11' && process.env.DISPLAY !== undefined);
 
 export const UNPLACED_HINT = 'On a Wayland session the driver knows the position of a window only on Sway (SWAYSOCK), and not the position of a GTK 3 menu or popup';
 

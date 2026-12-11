@@ -69,15 +69,16 @@ export interface SwayWindow {
   borders: Frame;
 }
 
-/** The app's Wayland window titled `title`; undefined unless Sway shows exactly one window of the app, or exactly one with this title. */
+/** The app's Wayland window titled `title`, where Sway shows it; undefined unless the app has exactly one window, or exactly one with this title. */
 export async function swayWindow(pid: number, title: string): Promise<SwayWindow | undefined> {
   const socketPath = process.env.SWAYSOCK;
   if (!socketPath) {
     return undefined;
   }
-  const shown = [...waylandWindows(await swayTree(socketPath))].filter((n) => n.pid === pid && n.visible);
-  const [match, ...others] = shown.length > 1 ? shown.filter((n) => (n.name ?? '') === title) : shown;
-  if (!match || others.length) {
+  // A window that Sway hides (a tab behind another, another workspace) counts too: it must not take the place of the one window in view.
+  const own = [...waylandWindows(await swayTree(socketPath))].filter((n) => n.pid === pid);
+  const [match, ...others] = own.length > 1 ? own.filter((n) => (n.name ?? '') === title) : own;
+  if (!match?.visible || others.length) {
     return undefined;
   }
   const { rect, window_rect: inside, deco_rect: titleBar } = match;
