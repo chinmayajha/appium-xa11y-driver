@@ -4,6 +4,8 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.7]
+
 ### Fixed
 
 - On Linux, the driver takes a session for Wayland by the rule of xa11y: a `WAYLAND_DISPLAY` wins, unless `XDG_SESSION_TYPE` is `x11` and `DISPLAY` is set. Before, the driver wanted `XDG_SESSION_TYPE=wayland`. A Sway that starts from a console has `XDG_SESSION_TYPE=tty`. There, `GET /xa11y/status` gave `session: x11`, and an element had the position in its window as its bounds.
