@@ -4,6 +4,8 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.6]
+
 ### Added
 
 - On Linux, `GET /xa11y/status` also gives `session`, `checks` and `next`. `session` is `x11` or `wayland`. Each check is one thing that the Desktop session must give Appium: the D-Bus session bus and the AT-SPI bus; on X11 the display; on Wayland the Wayland display and write access to `/dev/uinput`; on Sway its socket and PipeWire; on GNOME the stored screenshot permission and a closed Activities overview. A check that is not ok has a `next` step, and the top-level `next` is the step of the first check that is not ok.
