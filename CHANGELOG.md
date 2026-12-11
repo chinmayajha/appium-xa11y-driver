@@ -4,6 +4,14 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, the driver takes a session for Wayland by the rule of xa11y: a `WAYLAND_DISPLAY` wins, unless `XDG_SESSION_TYPE` is `x11` and `DISPLAY` is set. Before, the driver wanted `XDG_SESSION_TYPE=wayland`. A Sway that starts from a console has `XDG_SESSION_TYPE=tty`. There, `GET /xa11y/status` gave `session: x11`, and an element had the position in its window as its bounds.
+- On Sway, an element of a window that Sway hides has no bounds. Before, a hidden window (a tab behind another, or a window on another workspace) took the place of the one window of its app in view when the two had the same size, so a click on its element went to the window in view.
+- On Linux, `GET /xa11y/status` runs its checks at the same time. Before, they ran one after the other, so a session whose services do not answer took up to 15 s.
+- The `waylandDisplay` and `pipewire` checks connect to the socket in `XDG_RUNTIME_DIR`. Before, the `waylandDisplay` check looked only for the file, which can stay after the compositor stops.
+- The `accessibilityBus` check uses `AT_SPI_BUS_ADDRESS` when it is set, as the driver does when it reads bounds.
+
 ## [0.1.6]
 
 ### Added

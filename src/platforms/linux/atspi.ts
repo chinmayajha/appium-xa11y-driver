@@ -12,15 +12,18 @@ const ROOT_PATH = '/org/a11y/atspi/accessible/root';
 
 const gtk4Apps = new Map<string, Promise<boolean | undefined>>();
 
-async function atspiAddress(): Promise<string> {
+/** The address of the AT-SPI bus: the environment gives it, or the session bus does. */
+export async function atspiAddress(session?: Bus): Promise<string> {
   if (process.env.AT_SPI_BUS_ADDRESS) {
     return process.env.AT_SPI_BUS_ADDRESS;
   }
-  const session = await Bus.connect(process.env.DBUS_SESSION_BUS_ADDRESS ?? '');
+  const asked = session ?? await Bus.connect(process.env.DBUS_SESSION_BUS_ADDRESS ?? '');
   try {
-    return (await session.call('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress')).str();
+    return (await asked.call('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress')).str();
   } finally {
-    session.close();
+    if (!session) {
+      asked.close();
+    }
   }
 }
 

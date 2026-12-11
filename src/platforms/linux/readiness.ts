@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import type { Check, Readiness } from '../platform';
+import { atspiAddress } from './atspi';
 import { Bus } from './dbus';
 import { swayTree } from './sway';
 import { WAYLAND_SESSION } from './wayland';
@@ -37,9 +38,14 @@ function listens(socketPath: string): Promise<boolean> {
   });
 }
 
-async function accessibilityBus(session: Bus): Promise<void> {
-  const address = (await session.call('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress')).str();
-  (await Bus.connect(address)).close();
+/** Whether a server accepts connections on a socket that the session names in its runtime directory. */
+function sessionSocket(name: string): Promise<boolean> {
+  const dir = process.env.XDG_RUNTIME_DIR;
+  return dir || path.isAbsolute(name) ? listens(path.resolve(dir ?? '', name)) : Promise.resolve(false);
+}
+
+async function accessibilityBus(session: Bus | undefined): Promise<void> {
+  (await Bus.connect(await atspiAddress(session))).close();
 }
 
 /** Whether the screenshot portal has the stored answer `yes` for apps outside a sandbox; without it GNOME asks the user at the first capture. */
@@ -71,34 +77,40 @@ async function overviewOpen(session: Bus): Promise<boolean> {
 
 async function swayChecks(): Promise<Check[]> {
   const socket = process.env.SWAYSOCK;
+  const [tree, pipewire] = await Promise.all([Boolean(socket) && works(swayTree(socket ?? '')), sessionSocket('pipewire-0')]);
   return [
-    check('swaySocket', Boolean(socket) && await works(swayTree(socket ?? '')),
-      'Start Appium with the SWAYSOCK of the Sway session. The driver reads the window positions from it, and xa11y the keyboard layout'),
-    check('pipewire', await listens(path.join(process.env.XDG_RUNTIME_DIR ?? '', 'pipewire-0')),
-      'Start PipeWire (systemctl --user start pipewire). The screenshot portal of Sway needs it'),
+    check('swaySocket', tree, 'Start Appium with the SWAYSOCK of the Sway session. The driver reads the window positions from it, and xa11y moves the windows through it'),
+    check('pipewire', pipewire, 'Start PipeWire (systemctl --user start pipewire). The screenshot portal of Sway needs it'),
   ];
 }
 
 async function gnomeChecks(session: Bus): Promise<Check[]> {
-  const overview = await overviewOpen(session).catch(() => undefined);
+  const runs = await session.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner', [{ s: GNOME_SHELL }]).then((reply) => reply.i32() !== 0, () => false);
+  if (!runs) {
+    return [];
+  }
+  const [granted, overview] = await Promise.all([screenshotsGranted(session).catch(() => false), overviewOpen(session).catch(() => undefined)]);
   return [
-    check('screenshotPermission', await screenshotsGranted(session).catch(() => false), `Let apps take screenshots, or GNOME asks at the first capture: ${GRANT_SCREENSHOTS}`),
+    check('screenshotPermission', granted, `Let apps take screenshots, or GNOME asks at the first capture: ${GRANT_SCREENSHOTS}`),
     ...(overview === undefined ? [] : [check('overviewClosed', !overview, 'Close the Activities overview (press Escape). While it is open, keys go to its search field')]),
   ];
 }
 
 async function waylandChecks(session: Bus | undefined): Promise<Check[]> {
-  const display = process.env.WAYLAND_DISPLAY ?? '';
-  const gnome = session !== undefined
-    && await session.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner', [{ s: GNOME_SHELL }]).then((reply) => reply.i32() !== 0, () => false);
   const sway = Boolean(process.env.SWAYSOCK) || /sway/i.test(process.env.XDG_CURRENT_DESKTOP ?? '');
+  const [display, uinput, swayRows, gnomeRows] = await Promise.all([
+    sessionSocket(process.env.WAYLAND_DISPLAY ?? ''),
+    writable(UINPUT),
+    sway ? swayChecks() : [],
+    session ? gnomeChecks(session) : [],
+  ]);
   return [
-    check('waylandDisplay', existsSync(path.resolve(process.env.XDG_RUNTIME_DIR ?? '', display)), `${IN_SESSION}, with its WAYLAND_DISPLAY and XDG_RUNTIME_DIR`),
-    check('uinput', await writable(UINPUT), existsSync(UINPUT)
+    check('waylandDisplay', display, `${IN_SESSION}, with its WAYLAND_DISPLAY and XDG_RUNTIME_DIR`),
+    check('uinput', uinput, existsSync(UINPUT)
       ? `Give the user of Appium write access to ${UINPUT} (the input group, or a udev rule), then restart Appium. Keys and the pointer go through it`
       : `Load the uinput kernel module (sudo modprobe uinput). Keys and the pointer go through ${UINPUT}`),
-    ...(sway ? await swayChecks() : []),
-    ...(gnome && session ? await gnomeChecks(session) : []),
+    ...swayRows,
+    ...gnomeRows,
   ];
 }
 
@@ -106,10 +118,15 @@ async function waylandChecks(session: Bus | undefined): Promise<Check[]> {
 export async function readiness(): Promise<Readiness> {
   const session = await Bus.connect(process.env.DBUS_SESSION_BUS_ADDRESS ?? '').catch(() => undefined);
   try {
+    // The probes do not wait for each other, so a service that does not answer costs one timeout and not the sum of them.
+    const [accessible, ofSession] = await Promise.all([
+      works(accessibilityBus(session)),
+      WAYLAND_SESSION ? waylandChecks(session) : works(serverAnswers()).then((ok) => [check('display', ok, `${IN_SESSION}, with its DISPLAY`)]),
+    ]);
     const checks = [
       check('sessionBus', session !== undefined, `${IN_SESSION}, with its DBUS_SESSION_BUS_ADDRESS`),
-      check('accessibilityBus', session !== undefined && await works(accessibilityBus(session)), `${IN_SESSION}, with its AT-SPI bus. On GNOME, turn on org.gnome.desktop.interface toolkit-accessibility`),
-      ...(WAYLAND_SESSION ? await waylandChecks(session) : [check('display', await works(serverAnswers()), `${IN_SESSION}, with its DISPLAY`)]),
+      check('accessibilityBus', accessible, `${IN_SESSION}, with its AT-SPI bus. On GNOME, turn on org.gnome.desktop.interface toolkit-accessibility`),
+      ...ofSession,
     ];
     return { session: WAYLAND_SESSION ? 'wayland' : 'x11', checks, next: checks.find((c) => !c.ok)?.next };
   } finally {
