@@ -1,6 +1,6 @@
 # xa11y gaps
 
-These are the limits of xa11y that the driver found, with xa11y 0.15.4 (the newest release on npm). Each item has a short repro that you can give to xa11y, and its status on xa11y `main` at 3fd18ef. The repros use only built-in apps. In the repros, `xa11y` is `require('@crowecawcaw/xa11y')`.
+These are the limits of xa11y that the driver found. Most items were found with xa11y 0.15.4. The driver now uses xa11y 0.16.3, which has each fix that an item calls "merged, not released". The driver keeps its workaround for such an item until a test shows that it is not necessary. Each item has a short repro that you can give to xa11y, and its status on xa11y `main` at 3fd18ef. The repros use only built-in apps. In the repros, `xa11y` is `require('@crowecawcaw/xa11y')`.
 
 The driver has a workaround for each item. The section [Not xa11y](#not-xa11y) lists the problems that come from other parts.
 
@@ -205,7 +205,7 @@ Seen on Windows Server 2022 (build 20348), in the console session. The status on
 
 ### 16. Element `typeText` does not move the caret
 
-**Status:** open. With 0.15.4, "ab" then "c" gives `cab` in Notepad 5 of 5 times, and `abc` in mousepad on Linux 5 of 5 times. `SetValue` leaves the caret at 0. Issue: [xa11y #689](https://github.com/xa11y/xa11y/issues/689).
+**Status:** fixed in 0.16 ([xa11y #702](https://github.com/xa11y/xa11y/pull/702); from the PR, not tested here). With 0.15.4, "ab" then "c" gives `cab` in Notepad 5 of 5 times, and `abc` in mousepad on Linux 5 of 5 times. `SetValue` leaves the caret at 0. Issue: [xa11y #689](https://github.com/xa11y/xa11y/issues/689).
 
 ```js
 const app = await xa11y.App.byPid(notepadPid);
@@ -215,13 +215,13 @@ await (await edit()).typeText('c');
 console.log((await edit()).value);
 ```
 
-Seen: `cab`, and the Notepad status bar stays at `Ln 1, Col 1`. Expected: `abc`, because the docs say "type at the current caret position". Raw input after the call also goes before the text. The driver types as Raw input on Windows.
+Seen: `cab`, and the Notepad status bar stays at `Ln 1, Col 1`. Expected: `abc`, because the docs say "type at the current caret position". Raw input after the call also goes before the text. The driver still types as Raw input on Windows.
 
 ### 17. The wheel scrolls up for a positive `dy`
 
-**Status on `main`:** fixed ([xa11y #694](https://github.com/xa11y/xa11y/pull/694), merged, not released): a positive `dy` scrolls toward the end on every platform (from the PR; not tested here). With 0.15.4 and a 400-line file, `dy=+3` moves mousepad toward the end (0, 176, 352) and Notepad toward the top; `dy=-3` moves Notepad toward the end. The macOS code sends `dy` as Quartz `wheel1`, where positive is up. Issue: [xa11y #688](https://github.com/xa11y/xa11y/issues/688).
+**Status:** fixed in 0.16 ([xa11y #694](https://github.com/xa11y/xa11y/pull/694)): a positive `dy` scrolls toward the end on every platform. The wheel test of the conformance suite passes on Windows with 0.16.3 and the same sign as on Linux. With 0.15.4 and a 400-line file, `dy=+3` moves mousepad toward the end (0, 176, 352) and Notepad toward the top; `dy=-3` moves Notepad toward the end. The macOS code sends `dy` as Quartz `wheel1`, where positive is up. Issue: [xa11y #688](https://github.com/xa11y/xa11y/issues/688).
 
-The docs say: "`dy` positive → content scrolls down". On Linux a positive `dy` scrolls the view down. On Windows, `inputSim().scroll(at, 0, 30)` over Notepad, at the end of 200 lines, moves the value of the vertical scroll bar from 100 to 46. The driver negates `dy` on Windows.
+The docs say: "`dy` positive → content scrolls down". On Linux a positive `dy` scrolls the view down. On Windows, `inputSim().scroll(at, 0, 30)` over Notepad, at the end of 200 lines, moves the value of the vertical scroll bar from 100 to 46. With 0.15.4 the driver negated `dy` on Windows.
 
 ### 18. `stableId` is the window handle of a Win32 control
 
@@ -237,7 +237,7 @@ Seen: `hwnd:0x4013c 137`. The handle changes each time the app starts, and the A
 
 ### 19. Notepad's text area has the role `web_area`
 
-**Status:** open. The multi-line Win32 `Edit` has the UIA Document control type, and xa11y maps every Document to `web_area`. On macOS and Linux a plain text editor is `text_area`. Issue: [xa11y #690](https://github.com/xa11y/xa11y/issues/690). The driver marks a `web_area` with `set_value` as editable.
+**Status:** fixed in 0.16 ([xa11y #702](https://github.com/xa11y/xa11y/pull/702)): the role is `text_area`, and the conformance suite finds the field as `//text_area` on Windows with 0.16.3. In 0.15.4, the multi-line Win32 `Edit` has the UIA Document control type, and xa11y mapped every Document to `web_area`. On macOS and Linux a plain text editor is `text_area`. Issue: [xa11y #690](https://github.com/xa11y/xa11y/issues/690). The driver marks a `web_area` with `set_value` as editable.
 
 ## Node bindings
 
