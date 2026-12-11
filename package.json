@@ -51,7 +51,7 @@
     "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
   },
   "peerDependencies": {
-    "appium": "^3.5.2"
+    "appium": "^4.1.0"
   },
   "dependencies": {
     "@crowecawcaw/xa11y": "0.16.3",
@@ -61,7 +61,7 @@
   "devDependencies": {
     "@appium/types": "^1.7.2",
     "@types/node": "^24.0.0",
-    "appium": "^3.5.2",
+    "appium": "^4.1.0",
     "typescript": "^5.9.0"
   }
 }
