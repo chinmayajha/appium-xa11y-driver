@@ -225,7 +225,7 @@ The docs say: "`dy` positive → content scrolls down". On Linux a positive `dy`
 
 ### 18. `stableId` is the window handle of a Win32 control
 
-**Status on `main`:** fixed ([xa11y #693](https://github.com/xa11y/xa11y/pull/693), merged, not released): a control uses its AutomationId first (from the PR; not tested on Windows). In 0.15.4, Notepad's edit control gave `hwnd:0x2801d0`, then `hwnd:0x280196`, with AutomationId `15` both times. Added to the Linux question: [xa11y #684](https://github.com/xa11y/xa11y/issues/684#issuecomment-6777690477).
+**Status:** open in 0.16.3. [xa11y #693](https://github.com/xa11y/xa11y/pull/693) made a control use its AutomationId first, and [xa11y #704](https://github.com/xa11y/xa11y/pull/704) took that back before 0.16.0, because an AutomationId is unique only when the app makes it so. A control gives its window handle first again. In 0.15.4, Notepad's edit control gave `hwnd:0x2801d0`, then `hwnd:0x280196`, with AutomationId `15` both times. Added to the Linux question: [xa11y #684](https://github.com/xa11y/xa11y/issues/684#issuecomment-6777690477).
 
 ```js
 const app = await xa11y.App.byName('win32calc');
