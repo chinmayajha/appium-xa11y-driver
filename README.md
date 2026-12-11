@@ -44,6 +44,24 @@ After the start of the LaunchAgent, the script reads `GET /xa11y/status`. When a
 - `grantTo` is the app or Node.js that gets the permissions.
 - `next` tells what to do when a permission is missing.
 
+On Linux it also gives `session`, `checks` and `next`:
+
+- `session` is `x11` or `wayland`.
+- `checks` has one entry for each thing that the Desktop session must give Appium. An entry has a `name`, `ok`, and a `next` step when `ok` is `false`.
+- `next` is the step of the first check that is not ok.
+
+| Check | Session | It is ok when |
+|---|---|---|
+| `sessionBus` | all | Appium has the D-Bus session bus of the Desktop session |
+| `accessibilityBus` | all | the AT-SPI bus answers |
+| `display` | X11 | the X server of `DISPLAY` answers |
+| `waylandDisplay` | Wayland | the socket of `WAYLAND_DISPLAY` is there |
+| `uinput` | Wayland | Appium can write to `/dev/uinput`, which carries the keys and the pointer |
+| `swaySocket` | Sway | Sway answers on `SWAYSOCK`, which gives the window positions |
+| `pipewire` | Sway | PipeWire runs, which the screenshot portal needs |
+| `screenshotPermission` | GNOME | the answer to "Allow Applications to Take Screenshots?" is stored as yes |
+| `overviewClosed` | GNOME | the Activities overview is closed; while it is open, keys go to its search field |
+
 When you give a permission while Appium runs, restart Appium.
 
 On Windows the service is a logon task, `appium-xa11y`, of the user that runs the script. That user must be logged on to the desktop.

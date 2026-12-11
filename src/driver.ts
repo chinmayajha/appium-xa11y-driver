@@ -43,13 +43,13 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
     'xa11y: activeAppInfo': { command: 'xa11yActiveAppInfo' },
   } as const satisfies ExecuteMethodMap<Xa11yDriver>;
 
-  /** `GET /xa11y/status`: the Host OS and its permissions, without a session. */
+  /** `GET /xa11y/status`: the Host OS and its permissions or readiness, without a session. */
   static updateServer: UpdateServerCallback = async (app, _server, cliArgs) => {
     app.get(`${normalizeBasePath(cliArgs.basePath ?? '')}/xa11y/status`, async (_req: IncomingMessage, res: ServerResponse) => {
       const send = (code: number, value: object) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify({ value }));
       const platform = currentPlatform();
       try {
-        send(200, { platformName: platform.platformName, ...await platform.permissions?.() });
+        send(200, { platformName: platform.platformName, ...await platform.permissions?.(), ...await platform.readiness?.() });
       } catch (e) {
         send(500, { error: 'unknown error', message: (e as Error).message });
       }

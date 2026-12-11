@@ -6,6 +6,7 @@ import { errors } from 'appium/driver';
 import { activateWindow, groupRuns, keyUps, lineWheel, mouseDown, mouseUp, moveTo, quitGroup, rawString, spawnApp, startedAt, tap } from '../common';
 import { NO_FRAME, type Frame, type Platform } from '../platform';
 import { isGtk4, windowExtents } from './atspi';
+import { readiness } from './readiness';
 import { activeWindowPid, frameExtents } from './x11';
 
 const NO_POSITION = -2147483648;
@@ -220,6 +221,7 @@ export const linux: Platform = {
   platformName: 'Linux',
   primaryModifier: 'Ctrl',
   permissionHint: async () => 'Run Appium inside the Desktop session, with its DISPLAY, D-Bus session bus and AT-SPI bus (see hosts/linux/setup.sh).',
+  readiness,
   launch,
   isFrontmost: hasActiveWindow,
   async frontmostName() {
