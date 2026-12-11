@@ -1,5 +1,6 @@
 import net from 'node:net';
 import type { Rect } from '@crowecawcaw/xa11y';
+import type { Frame } from '../platform';
 
 const MAGIC = Buffer.from('i3-ipc');
 const HEADER_BYTES = MAGIC.length + 8;
@@ -50,4 +51,38 @@ export function swayTree(socketPath: string): Promise<SwayNode> {
       }
     });
   });
+}
+
+function* waylandWindows(node: SwayNode): Generator<SwayNode> {
+  if (node.pid !== undefined && node.shell === 'xdg_shell') {
+    yield node;
+  }
+  for (const child of [...node.nodes ?? [], ...node.floating_nodes ?? []]) {
+    yield* waylandWindows(child);
+  }
+}
+
+export interface SwayWindow {
+  /** Where Sway shows the frame of the window: its surface without the shadow that the app draws. */
+  frame: Rect;
+  /** The borders and the title bar that Sway draws around the frame; a move and a resize include them. */
+  borders: Frame;
+}
+
+/** The app's Wayland window titled `title`; undefined unless Sway shows exactly one window of the app, or exactly one with this title. */
+export async function swayWindow(pid: number, title: string): Promise<SwayWindow | undefined> {
+  const socketPath = process.env.SWAYSOCK;
+  if (!socketPath) {
+    return undefined;
+  }
+  const shown = [...waylandWindows(await swayTree(socketPath))].filter((n) => n.pid === pid && n.visible);
+  const [match, ...others] = shown.length > 1 ? shown.filter((n) => (n.name ?? '') === title) : shown;
+  if (!match || others.length) {
+    return undefined;
+  }
+  const { rect, window_rect: inside, deco_rect: titleBar } = match;
+  return {
+    frame: { x: rect.x + inside.x, y: rect.y + inside.y, width: inside.width, height: inside.height },
+    borders: { left: inside.x, right: rect.width - inside.x - inside.width, top: titleBar.height + inside.y, bottom: rect.height - inside.y - inside.height },
+  };
 }

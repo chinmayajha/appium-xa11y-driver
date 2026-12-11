@@ -5,14 +5,15 @@ import { App, type Element, type Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
 import { activateWindow, groupRuns, keyUps, lineWheel, mouseDown, mouseUp, moveTo, quitGroup, rawString, spawnApp, startedAt, tap } from '../common';
 import { NO_FRAME, type Frame, type Platform } from '../platform';
-import { isGtk4, windowExtents } from './atspi';
+import { isGtk4, placed, windowExtents } from './atspi';
 import { readiness } from './readiness';
+import { recent } from './recent';
+import { isWaylandWindow, UNPLACED_HINT, WAYLAND_SESSION, waylandBorders, waylandRect } from './wayland';
 import { activeWindowPid, frameExtents } from './x11';
 
-const NO_POSITION = -2147483648;
 // The shadow changes when the window gains or loses focus, so one read serves only one burst of lookups.
 const FRAME_TTL_MS = 500;
-const frames = new Map<string, { at: number; origin: Promise<Rect | null> }>();
+const frames = recent<Rect | null>(FRAME_TTL_MS);
 
 const LAUNCH_POLL_MS = 100;
 const NO_WINDOW_GRACE_MS = 5000;
@@ -153,31 +154,16 @@ async function topLevelOf(el: Element): Promise<Element> {
   return node;
 }
 
-function pruneFrames(now: number): void {
-  for (const [key, { at }] of frames) {
-    if (now - at >= FRAME_TTL_MS) {
-      frames.delete(key);
-    }
-  }
-}
-
 /** Where the window's visible frame starts: its X11 position plus the shadow that GTK 4 draws inside it. */
 function frameOrigin(top: Element): Promise<Rect | null> {
   const b = top.bounds;
   if (!b || top.pid === null) {
     return Promise.resolve(null);
   }
-  const key = `${top.pid}|${top.name}|${b.x},${b.y},${b.width},${b.height}`;
-  const known = frames.get(key);
-  if (known && Date.now() - known.at < FRAME_TTL_MS) {
-    return known.origin;
-  }
-  const origin = frameExtents(top.pid, top.name ?? '')
+  const { pid } = top;
+  return frames(`${pid}|${top.name}|${b.x},${b.y},${b.width},${b.height}`, () => frameExtents(pid, top.name ?? '')
     .then((f) => (f ? { x: b.x + f.left, y: b.y + f.top, width: b.width - f.left - f.right, height: b.height - f.top - f.bottom } : null))
-    .catch(() => null);
-  pruneFrames(Date.now());
-  frames.set(key, { at: Date.now(), origin });
-  return origin;
+    .catch(() => null));
 }
 
 async function gtk4Rect(el: Element, topLevel?: Element): Promise<Rect | null> {
@@ -187,23 +173,37 @@ async function gtk4Rect(el: Element, topLevel?: Element): Promise<Rect | null> {
     return origin;
   }
   const inWindow = await windowExtents(el).catch(() => null);
-  return inWindow && { ...inWindow, x: origin.x + inWindow.x, y: origin.y + inWindow.y };
+  return inWindow && placed(inWindow) ? { ...inWindow, x: origin.x + inWindow.x, y: origin.y + inWindow.y } : null;
 }
 
-async function elementRect(el: Element, topLevel?: Element): Promise<Rect | null> {
+async function x11Rect(el: Element, topLevel?: Element): Promise<Rect | null> {
   const b = el.bounds;
-  if (!b || b.x === NO_POSITION || b.y === NO_POSITION) {
+  // On a Wayland session xa11y gives no bounds for the elements of a GTK 4 app that runs through XWayland; gtk4Rect needs none.
+  if (b ? !placed(b) : !WAYLAND_SESSION) {
     return null;
   }
   const gtk4 = await isGtk4(String(el.raw.bus_name));
   if (gtk4 === undefined) {
     // When the toolkit check fails, only GTK 4's (0, 0) screen position is known to be wrong.
-    return b.x === 0 && b.y === 0 ? null : b;
+    return !b || (b.x === 0 && b.y === 0) ? null : b;
   }
   return gtk4 ? gtk4Rect(el, topLevel) : b;
 }
 
+async function elementRect(el: Element, topLevel?: Element): Promise<Rect | null> {
+  if (WAYLAND_SESSION) {
+    const top = el.role === 'window' ? el : topLevel ?? await topLevelOf(el);
+    if (await isWaylandWindow(top)) {
+      return waylandRect(el, top);
+    }
+  }
+  return x11Rect(el, topLevel);
+}
+
 async function windowShadow(win: Element): Promise<Frame> {
+  if (WAYLAND_SESSION && await isWaylandWindow(win)) {
+    return waylandBorders(win);
+  }
   const gtk4 = await isGtk4(String(win.raw.bus_name));
   const frame = gtk4 && win.pid !== null ? await frameExtents(win.pid, win.name ?? '').catch(() => undefined) : undefined;
   return frame ?? NO_FRAME;
@@ -222,6 +222,7 @@ export const linux: Platform = {
   primaryModifier: 'Ctrl',
   permissionHint: async () => 'Run Appium inside the Desktop session, with its DISPLAY, D-Bus session bus and AT-SPI bus (see hosts/linux/setup.sh).',
   readiness,
+  unplacedHint: WAYLAND_SESSION ? UNPLACED_HINT : undefined,
   launch,
   isFrontmost: hasActiveWindow,
   async frontmostName() {

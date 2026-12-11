@@ -52,6 +52,8 @@ export interface Platform {
   permissions?(): Promise<Permissions>;
   /** What the Desktop session gives the Appium process, where the OS has no permissions to grant. */
   readiness?(): Promise<Readiness>;
+  /** Why an element can have no bounds on this Host, for the error of a call that needs them. */
+  readonly unplacedHint?: string;
   /** Start the app and return the pid of the process that owns its windows. */
   launch(app: string, args: string[], timeoutMs: number): Promise<number>;
   /** Whether the app owns the active window of the Desktop session. */

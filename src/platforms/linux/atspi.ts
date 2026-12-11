@@ -3,6 +3,11 @@ import { Bus, type Reader } from './dbus';
 import { shared } from './replies';
 
 const COORD_WINDOW = 1;
+const NO_POSITION = -2147483648;
+
+// GTK gives INT_MIN positions for an element that is not shown, and -1 sizes for one with no place in the window (a tab page).
+export const placed = (r: Rect) => r.x !== NO_POSITION && r.y !== NO_POSITION && r.width >= 0 && r.height >= 0;
+
 const ROOT_PATH = '/org/a11y/atspi/accessible/root';
 
 const gtk4Apps = new Map<string, Promise<boolean | undefined>>();
