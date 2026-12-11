@@ -50,6 +50,8 @@ On Linux it also gives `session`, `checks` and `next`:
 - `checks` has one entry for each thing that the Desktop session must give Appium. An entry has a `name`, `ok`, and a `next` step when `ok` is `false`.
 - `next` is the step of the first check that is not ok.
 
+On each OS, a boolean of the answer and the `ok` of a check tell one thing that Appium needs: `false` means that it is missing, and `next` then tells the step. A client can show the answer with no rule for an OS.
+
 | Check | Session | It is ok when |
 |---|---|---|
 | `sessionBus` | all | Appium has the D-Bus session bus of the Desktop session |
@@ -192,7 +194,7 @@ Read [ARCHITECTURE.md](https://github.com/chinmayajha/appium-xa11y-driver/blob/m
 - Windows: the xa11y binary needs the Microsoft Visual C++ 2015–2022 runtime. A clean Windows Server does not have it.
 - Linux: proven only on X11, and `hosts/linux/setup.sh` prepares only an X11 session. On a Wayland session the driver knows where a window is only on Sway (`SWAYSOCK`). On other Wayland sessions (GNOME, for example) no element has bounds: `displayed` is false, and pointer actions on an element, element screenshots and window commands fail. An Accessibility click and send keys work there.
 - Linux, Sway: an element of a GTK 3 menu or popup has no bounds, and the bounds of an item in a GTK 4 popover are 6 to 7 px off. A window command moves only a floating window, and it fails for a floating window, because xa11y 0.16.3 does not find that window in the Sway tree ([xa11y #752](https://github.com/xa11y/xa11y/pull/752)).
-- Linux: GTK 4 apps are proven on GTK 4.18 (Debian 13). On GTK 4.14 (Ubuntu 24.04), GTK 4 apps have no window and their elements have no bounds, so window commands, pointer actions and element screenshots fail. GTK 3 apps work on Ubuntu 24.04. Docker and CI use Debian 13.
+- Linux: GTK 4 apps are proven on GTK 4.18 (Debian 13). With xa11y 0.15.4, a GTK 4 app on GTK 4.14 (Ubuntu 24.04) had no window and its elements had no bounds. xa11y 0.16.3 lists the window ([docs/xa11y-gaps.md](docs/xa11y-gaps.md), Linux item 7), but the driver was not run on Ubuntu 24.04 with it. GTK 3 apps work on Ubuntu 24.04. Docker and CI use Debian 13.
 - Linux: elements have no Stable id.
 - Linux, GTK 4: AT-SPI runs an action later in the main loop of the app. If you mix an Accessibility click and Raw input, the Raw input can arrive first.
 - macOS: a second process cannot take a screenshot while a different process holds a capture. The screenshot command fails after 10 s, and the next screenshots fail at once while that capture does not return. Stop the process that holds the capture. If screenshots still fail, restart Appium. Pointer actions do not take a screenshot, so they continue to work.
