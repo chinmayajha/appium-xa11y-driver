@@ -102,8 +102,7 @@ export const windows: Platform = {
     return (await foreground())?.name;
   },
   activate: activateWindow,
-  // xa11y sends a positive dy to Windows as a forward wheel turn, which scrolls up.
-  wheel: (input, at, dx, dy) => lineWheel(input, at, dx, -dy),
+  wheel: lineWheel,
   movePointer: moveTo,
   pressButton: mouseDown,
   releaseButton: mouseUp,
