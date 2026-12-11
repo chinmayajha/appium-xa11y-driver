@@ -652,13 +652,18 @@ describe('attach', () => {
 });
 
 describe('host status', () => {
-  test('GET /xa11y/status gives the Host OS without a session, and on macOS its permissions', async () => {
+  test('GET /xa11y/status gives the Host OS without a session, with its permissions on macOS and its readiness on Linux', async () => {
     const res = await fetch(`${URL}/xa11y/status`);
     assert.equal(res.status, 200);
     const { value } = await res.json() as { value: Record<string, unknown> };
     assert.equal(value.platformName, fx.platformName);
     if (fx.platformName === 'Mac') {
       assert.deepEqual([value.accessibility, value.screenRecording, value.next], [true, true, undefined]);
+    }
+    if (fx.platformName === 'Linux') {
+      const checks = value.checks as Array<{ name: string; ok: boolean }>;
+      assert.ok(checks.length > 0);
+      assert.deepEqual([checks.filter((c) => !c.ok), value.next], [[], undefined]);
     }
   });
 });

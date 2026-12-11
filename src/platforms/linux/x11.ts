@@ -200,6 +200,12 @@ class X11 {
 
 const x11 = shared(() => X11.connect(process.env.DISPLAY ?? ''));
 
+/** Resolves when the X server of `DISPLAY` answers. */
+export async function serverAnswers(): Promise<void> {
+  const x = await x11();
+  await x.cardinals(x.root, '_NET_CLIENT_LIST');
+}
+
 /** The client-side shadow around the app's X11 window titled `title`, or undefined unless exactly one window matches. */
 export async function frameExtents(pid: number, title: string): Promise<Frame | undefined> {
   const x = await x11();

@@ -25,6 +25,21 @@ export interface Permissions {
   next?: string;
 }
 
+/** One fact of the Host that Appium needs, and what to do when it is not true. */
+export interface Check {
+  name: string;
+  ok: boolean;
+  next?: string;
+}
+
+export interface Readiness {
+  /** The kind of Desktop session: `x11` or `wayland`. */
+  session: string;
+  checks: Check[];
+  /** What to do for the first check that is not ok. */
+  next?: string;
+}
+
 /** What differs between operating systems and xa11y does not cover. */
 export interface Platform {
   /** The `platformName` capability of a session on this OS. */
@@ -35,6 +50,8 @@ export interface Platform {
   permissionHint(denied: boolean): Promise<string>;
   /** The OS permissions of the Appium process, where the OS has them. */
   permissions?(): Promise<Permissions>;
+  /** What the Desktop session gives the Appium process, where the OS has no permissions to grant. */
+  readiness?(): Promise<Readiness>;
   /** Start the app and return the pid of the process that owns its windows. */
   launch(app: string, args: string[], timeoutMs: number): Promise<number>;
   /** Whether the app owns the active window of the Desktop session. */
