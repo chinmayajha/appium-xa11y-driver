@@ -2,11 +2,11 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { App, type Rect } from '@crowecawcaw/xa11y';
+import { App, inputSim, type Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
-import { activateWindow, keyUps, quit, rawString, startedAt } from './common';
+import { activateWindow, quit, rawString, simInput, startedAt } from './common';
 import { clearFlags, grants, manualAccessibility, postButton, postDrag, postPixelScroll, runningPids, screenRects } from './mac-events';
-import { NO_FRAME, xy, type Permissions, type Platform } from './platform';
+import { NO_FRAME, xy, type Permissions, type Platform, type RawInput } from './platform';
 
 const run = promisify(execFile);
 const APP_DIRS = ['/Applications', '/System/Applications', '/System/Applications/Utilities', `${process.env.HOME}/Applications`];
@@ -156,6 +156,32 @@ async function permissions(): Promise<Permissions> {
   return { accessibility: g.accessibility, screenRecording: g.screenRecording, grantTo, next };
 }
 
+function rawInput(): RawInput {
+  const sim = inputSim();
+  const viaSim = simInput(sim);
+  return {
+    ...viaSim,
+    async wheel(at, dx, dy) {
+      await sim.moveTo(xy(at));
+      await postPixelScroll(at, dx, dy);
+    },
+    async movePointer(to, held) {
+      const [button] = held;
+      await (button ? postDrag(to, button) : sim.moveTo(xy(to)));
+    },
+    pressButton: (at, button) => postButton(at, button, true),
+    releaseButton: (at, button) => postButton(at, button, false),
+    async pressKey(key) {
+      await sim.press(key);
+      await clearFlags([key]);
+    },
+    async releaseKeys(keys) {
+      await viaSim.releaseKeys(keys);
+      await clearFlags(keys);
+    },
+  };
+}
+
 export const mac: Platform = {
   platformName: 'Mac',
   primaryModifier: 'Meta',
@@ -201,16 +227,7 @@ export const mac: Platform = {
       }
     });
   },
-  async wheel(input, at, dx, dy) {
-    await input.moveTo(xy(at));
-    await postPixelScroll(at, dx, dy);
-  },
-  async movePointer(input, to, held) {
-    const [button] = held;
-    await (button ? postDrag(to, button) : input.moveTo(xy(to)));
-  },
-  pressButton: (_input, at, button) => postButton(at, button, true),
-  releaseButton: (_input, at, button) => postButton(at, button, false),
+  rawInput,
   async screens() {
     if (!screenRead || Date.now() - screenRead.at >= SCREENS_TTL_MS) {
       const read = { at: Date.now(), rects: screenRects() };
@@ -222,14 +239,6 @@ export const mac: Platform = {
       screenRead = read;
     }
     return screenRead.rects;
-  },
-  async pressKey(input, key) {
-    await input.press(key);
-    await clearFlags([key]);
-  },
-  async releaseKeys(input, keys) {
-    await keyUps(input, keys);
-    await clearFlags(keys);
   },
   windowShadow: async () => NO_FRAME,
   elementRect: async (el) => el.bounds,
