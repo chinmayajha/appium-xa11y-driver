@@ -43,6 +43,7 @@ After the start of the LaunchAgent, the script reads `GET /xa11y/status`. When a
 - `accessibility` and `screenRecording` are `true` when macOS gives the permission to `grantTo` now.
 - `grantTo` is the app or Node.js that gets the permissions.
 - `next` tells what to do when a permission is missing.
+- `background` tells what [background mode](#background-mode) gives on this Host: `input`, `screenshots`, and a `reason` when one of them is not available.
 
 On Linux it also gives `session`, `checks` and `next`:
 
@@ -86,6 +87,7 @@ appium driver install --source=npm appium-xa11y-driver
 | `appium:launchTimeout` | Milliseconds to wait for the app. The default is 20000. |
 | `appium:terminateOnDelete` | Stop the apps that the session started when the session ends. The default is `true`. |
 | `appium:failureArtifacts` | A folder on the Host. When a command fails, the driver saves the Page source and a screenshot there and writes their paths to the log. The folder keeps the 50 newest failures. |
+| `appium:background` | `true` keeps the Session app behind other windows: see [Background mode](#background-mode). It needs `appium:app` or `appium:appName`. Only macOS has it. The default is `false`. |
 
 ## Commands
 
@@ -103,9 +105,9 @@ Sessions; find one or more elements; click, send keys, clear, text, attribute, p
 
 | Method | Arguments |
 |---|---|
-| `xa11y: chord` | `keys`, for example `primary+a`, `cmd+shift+s`, `Enter`. `primary` is Cmd on macOS and Ctrl on Linux and Windows. |
-| `xa11y: typeText` | `text`. It types into the frontmost app. |
-| `xa11y: focusWindow`, `xa11y: closeWindow` | `name` (optional) |
+| `xa11y: chord` | `keys`, for example `primary+a`, `cmd+shift+s`, `Enter`. `primary` is Cmd on macOS and Ctrl on Linux and Windows. On macOS, the chords that lock the screen (`ctrl+cmd+q`), log the user out (`cmd+shift+q`) and open Force Quit (`cmd+option+esc`) fail with `invalid argument`, also as W3C key actions. |
+| `xa11y: typeText` | `text`. It types into the frontmost app, or in background mode into the Session app. |
+| `xa11y: focusWindow`, `xa11y: closeWindow` | `name` (optional). Background mode refuses `focusWindow`. |
 | `xa11y: launch` | `app`, `arguments` (optional). The session switches to the new app. |
 | `xa11y: switchApp` | `name` or `pid`. The session switches to the app, but does not bring it to the front. |
 | `xa11y: listApps`, `xa11y: listWindows`, `xa11y: activeAppInfo` | none |
@@ -139,18 +141,57 @@ On macOS the driver sends wheel actions as continuous pixel scroll events, the s
 
 On Linux, after a pointer button is released, the driver waits until 50 ms have passed before the next pointer move or press. GTK 4 loses a click that comes in the same turn of its main loop as the previous release. The wait does not change a double click.
 
+### Background mode
+
+With `appium:background`, the driver never brings an app to the front, and a person can use the same Mac while a suite runs. The pointer does not move. [ADR 0010](docs/adr/0010-background-mode.md) has the reasons.
+
+The session-create response has `xa11y:background`:
+
+```json
+{ "input": "full", "screenshots": false, "reason": "Kiro does not draw its windows while other windows cover them, so its image would be old. Start it through the session (appium:app), which adds --disable-backgrounding-occluded-windows" }
+```
+
+| | In background mode |
+|---|---|
+| Accessibility actions | The same as without it. |
+| Raw input | Goes to the process of the Session app. `xa11y: typeText` and key actions type into the Session app, not into the frontmost app. |
+| Screenshots | Show only the windows of the Session app, at their positions, on black. The size is the size of the Desktop. A screenshot never comes from a capture of the Desktop. Screenshots are off, with a `reason`, for a Chromium app that runs without `--disable-backgrounding-occluded-windows` (the session adds it when it starts the app) and for a Gecko app. |
+| App start | The app starts behind. When an app takes the front at its start (an Electron app each time, other apps at some starts), the driver gives the front back to the app that had it. |
+| `activateApp`, `xa11y: launch` | Attach or start, and the app stays behind. |
+
+These fail with `invalid element state` and send nothing:
+
+- a chord with Command, for example `primary+a`, also when a W3C key action holds Command;
+- a drag (a pointer move with a button held). A press goes out with its release, so the app gets no part of a drag;
+- a wheel scroll in a Chromium or Gecko app;
+- a right-click, a click with Control held, and the click command on a pop-up button, a menu button or a menu bar item, because a menu brings the window to the front;
+- Raw input when the app has no window on the current Space, or no window at the point.
+
+`xa11y: focusWindow` fails with `unsupported operation`. `xa11y: switchApp` needs a `name` or a `pid`.
+
+The window of the Session app stays under the window in front when that window got a real click. When the window in front got no real click since it came to the front (a script brought it there, or nobody uses the Mac), the window of the Session app can come above it at the start of the session or at a click. The frontmost app and the keyboard focus do not change.
+
+Send keys with Raw text reads the value of the element again. If the value did not change, the command fails and the driver does not type again. In a Chromium or Gecko app, send keys clicks the element first, because the page takes keys only after a click. The click puts the caret at the center of the element. Send keys to a password field empties the field through accessibility and then types, so the text is there only once.
+
+The driver cannot see these, and they have no error:
+
+- A click at a point (W3C actions) on a text view or a table of an AppKit app is lost. Use a click on the element.
+- A press on a control that opens a menu, and is not one of the three roles above, brings the window to the front.
+- Keys with no element do not arrive in a Chromium or Gecko app that got no click in the session.
+- A window on a second display is not in the screenshot. A screenshot of an element on a second display gives an error.
+
 ## Command notes
 
 Some commands are different from other Appium drivers.
 
 | Command | Behaviour |
 |---|---|
-| `GET /window/rect` | The rect of the Desktop, not of a window. Its size is the size of a screenshot. |
+| `GET /window/rect` | The rect of the Desktop, not of a window. Its size is the size of a screenshot. In background mode it is the rect of the main display. |
 | `POST /window/rect` | Moves and resizes the main window of the Session app, and gives its new rect. |
 | `GET /element/:id/rect` | `{x: 0, y: 0, width: 0, height: 0}` for an element with no reliable bounds. |
 | `GET /element/:id/property/:name` | The same as `GET /element/:id/attribute/:name`. |
 | `GET /element/:id/text` | The value of the element. If it is empty, the name. If that is empty, the description. |
-| `activateApp` | Attaches the session to a running instance of the app and brings it to the front. The app id is the same as for `appium:app`. If no instance runs, it starts the app, as `xa11y: launch` does. |
+| `activateApp` | Attaches the session to a running instance of the app and brings it to the front. The app id is the same as for `appium:app`. If no instance runs, it starts the app, as `xa11y: launch` does. In background mode the app stays behind. |
 | `terminateApp` | Stops this app: the instances that the session started, and the instance that runs now. It gives `true` if there was one. |
 | `execute` | Only the `xa11y:` methods. Other scripts fail with `unknown method`. |
 
@@ -175,7 +216,7 @@ On an instabox box, the conformance suite took 18.0 s with the Client on the Hos
 
 ## Tests
 
-The conformance suite is the test of the driver. It talks WebDriver to a running Appium and drives the fixture apps of the OS of the Host: TextEdit, Calculator and Activity Monitor on macOS; mousepad, gnome-calculator and gtk3-widget-factory on Linux; Notepad and Calculator on Windows.
+The conformance suite is the test of the driver. It talks WebDriver to a running Appium and drives the fixture apps of the OS of the Host: TextEdit, Calculator, Activity Monitor and Dictionary on macOS; mousepad, gnome-calculator and gtk3-widget-factory on Linux; Notepad and Calculator on Windows.
 
 ```bash
 npm run conformance -- --url http://127.0.0.1:4723
@@ -199,6 +240,7 @@ Read [ARCHITECTURE.md](https://github.com/chinmayajha/appium-xa11y-driver/blob/m
 - Linux, GTK 4: AT-SPI runs an action later in the main loop of the app. If you mix an Accessibility click and Raw input, the Raw input can arrive first.
 - macOS: a second process cannot take a screenshot while a different process holds a capture. The screenshot command fails after 10 s, and the next screenshots fail at once while that capture does not return. Stop the process that holds the capture. If screenshots still fail, restart Appium. Pointer actions do not take a screenshot, so they continue to work.
 - macOS: on a Mac with more than one display, `GET /window/rect` and screenshots cover one display, and pointer actions can reach all displays.
+- macOS, background mode: proven on macOS 26.6 with TextEdit, Calculator, Chrome 159 and one Electron app. It uses one private call of macOS and one call that the macOS 15 SDK removed. When macOS does not have them, the session reports `screenshots: false` or is refused.
 - macOS: inline predictive text adds a predicted word to the value of a text field, and setting the value fails while the prediction shows. Turn it off on a test Host: System Settings > Keyboard > Text Input > Edit > Show inline predictive text.
 
 [docs/xa11y-gaps.md](https://github.com/chinmayajha/appium-xa11y-driver/blob/main/docs/xa11y-gaps.md) has each xa11y limit with a short repro, and the problems that come from other parts.
