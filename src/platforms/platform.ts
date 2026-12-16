@@ -1,4 +1,4 @@
-import type { App, Element, InputSim, MouseButtonName, Rect } from '@crowecawcaw/xa11y';
+import type { App, Element, MouseButtonName, Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
 
 export interface Point {
@@ -43,6 +43,26 @@ export interface Readiness {
   next?: string;
 }
 
+/** Raw input of one session: keyboard and mouse events at Desktop coordinates. */
+export interface RawInput {
+  /** Click at the point, `count` times, with the modifier keys in `held` down. */
+  click(at: Point, options?: { button?: MouseButtonName; count?: number; held?: string[] }): Promise<void>;
+  typeText(text: string): Promise<void>;
+  keyDown(key: string): Promise<void>;
+  /** Scroll by W3C wheel deltas in pixels: positive dx goes right, positive dy goes down. */
+  wheel(at: Point, dx: number, dy: number): Promise<void>;
+  /** Move the pointer to the point; while a button is held, the app gets a drag. */
+  movePointer(to: Point, held: ReadonlySet<MouseButtonName>): Promise<void>;
+  /** Press a mouse button at the point, where the pointer is, and keep it down. */
+  pressButton(at: Point, button: MouseButtonName): Promise<void>;
+  /** Release a mouse button at the point, where the pointer is. */
+  releaseButton(at: Point, button: MouseButtonName): Promise<void>;
+  /** Tap a key and return when the next synthetic key can no longer carry its flags. */
+  pressKey(key: string): Promise<void>;
+  /** Release keys and return when the next synthetic key can no longer carry them. */
+  releaseKeys(keys: string[]): Promise<void>;
+}
+
 /** What differs between operating systems and xa11y does not cover. */
 export interface Platform {
   /** The `platformName` capability of a session on this OS. */
@@ -65,20 +85,10 @@ export interface Platform {
   frontmostName(): Promise<string | undefined>;
   /** Make the app's window the active window. */
   activate(app: App, window?: Element): Promise<void>;
-  /** Scroll by W3C wheel deltas in pixels: positive dx goes right, positive dy goes down. */
-  wheel(input: InputSim, at: Point, dx: number, dy: number): Promise<void>;
-  /** Move the pointer to the point; while a button is held, the app gets a drag. */
-  movePointer(input: InputSim, to: Point, held: ReadonlySet<MouseButtonName>): Promise<void>;
-  /** Press a mouse button at the point, where the pointer is, and keep it down. */
-  pressButton(input: InputSim, at: Point, button: MouseButtonName): Promise<void>;
-  /** Release a mouse button at the point, where the pointer is. */
-  releaseButton(input: InputSim, at: Point, button: MouseButtonName): Promise<void>;
+  /** Raw input that goes to the Frontmost app, for one session. */
+  rawInput(): RawInput;
   /** The rect of each screen that the pointer can reach, read without a screen capture, where the OS gives one. */
   screens?(): Promise<Rect[]>;
-  /** Tap a key and return when the next synthetic key can no longer carry its flags. */
-  pressKey(input: InputSim, key: string): Promise<void>;
-  /** Release keys and return when the next synthetic key can no longer carry them. */
-  releaseKeys(input: InputSim, keys: string[]): Promise<void>;
   /** What the window's move and resize geometry adds around the visible frame that elementRect gives. */
   windowShadow(win: Element): Promise<Frame>;
   /** Bounds in Desktop coordinates, or null when the toolkit gives none that can be trusted. */

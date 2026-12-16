@@ -1,9 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { App, Element, InputSim, MouseButtonName } from '@crowecawcaw/xa11y';
+import { inputSim, type App, type Element } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
-import { xy, type Point } from './platform';
+import { xy, type RawInput } from './platform';
 
 const WHEEL_PIXELS_PER_LINE = 20;
 
@@ -77,30 +77,23 @@ function wheelLines(pixels: number): number {
   return pixels ? Math.sign(pixels) * Math.max(1, Math.round(Math.abs(pixels) / WHEEL_PIXELS_PER_LINE)) : 0;
 }
 
-export async function lineWheel(input: InputSim, at: Point, dx: number, dy: number): Promise<void> {
-  await input.scroll(xy(at), wheelLines(dx), wheelLines(dy));
-}
-
-export async function moveTo(input: InputSim, to: Point): Promise<void> {
-  await input.moveTo(xy(to));
-}
-
-export async function mouseDown(input: InputSim, _at: Point, button: MouseButtonName): Promise<void> {
-  await input.mouseDown(button);
-}
-
-export async function mouseUp(input: InputSim, _at: Point, button: MouseButtonName): Promise<void> {
-  await input.mouseUp(button);
-}
-
-export async function tap(input: InputSim, key: string): Promise<void> {
-  await input.press(key);
-}
-
-export async function keyUps(input: InputSim, keys: string[]): Promise<void> {
-  for (const k of keys) {
-    await input.keyUp(k);
-  }
+/** Raw input through xa11y, with the wheel in lines. */
+export function simInput(sim = inputSim()): RawInput {
+  return {
+    click: (at, options) => sim.click(xy(at), options),
+    typeText: (text) => sim.typeText(text),
+    keyDown: (key) => sim.keyDown(key),
+    wheel: (at, dx, dy) => sim.scroll(xy(at), wheelLines(dx), wheelLines(dy)),
+    movePointer: (to) => sim.moveTo(xy(to)),
+    pressButton: (_at, button) => sim.mouseDown(button),
+    releaseButton: (_at, button) => sim.mouseUp(button),
+    pressKey: (key) => sim.press(key),
+    async releaseKeys(keys) {
+      for (const k of keys) {
+        await sim.keyUp(k);
+      }
+    },
+  };
 }
 
 export async function mainWindow(app: App): Promise<Element | undefined> {

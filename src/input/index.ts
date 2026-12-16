@@ -1,6 +1,6 @@
-import { inputSim, type Element, type Rect } from '@crowecawcaw/xa11y';
+import type { Element, Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
-import { xy, type Platform, type Point } from '../platforms';
+import type { Platform, Point, RawInput } from '../platforms';
 import type { Screen } from '../screen';
 import type { Target } from '../target';
 import type { Tree } from '../tree';
@@ -49,11 +49,13 @@ async function inDropDown(el: Element): Promise<boolean> {
 
 /** Accessibility actions first, Raw input second, and Raw input only while the Session app is frontmost. */
 export class Input {
-  private sim = inputSim();
+  private sim: RawInput;
   private state = newInputState();
   private checkedAt = 0;
 
-  constructor(private target: Target, private tree: Tree, private platform: Platform, private screen: Screen) {}
+  constructor(private target: Target, private tree: Tree, private platform: Platform, private screen: Screen) {
+    this.sim = platform.rawInput();
+  }
 
   async click(id: string): Promise<void> {
     await this.front();
@@ -84,7 +86,7 @@ export class Input {
   private async rawClickAt(at: Point): Promise<void> {
     await this.guard(true);
     this.state.synced = false;
-    await this.sim.click(xy(at));
+    await this.sim.click(at);
   }
 
   /** Put text into the element, or type it into the Frontmost app when no element is given. */
@@ -116,7 +118,7 @@ export class Input {
       viaValue = false;
       run = '';
       await this.guard();
-      await this.platform.pressKey(this.sim, key);
+      await this.sim.pressKey(key);
       await new Promise((r) => setTimeout(r, RAW_KEY_GAP_MS));
       // A Raw Tab or Return can move the focus on purpose.
       watch = false;
@@ -144,8 +146,8 @@ export class Input {
     if (byValue === 'unseen') {
       // A password field took the text and hides it; it was empty before, so emptying it loses nothing and types the text once.
       const all = parseChord('primary+a', this.platform.primaryModifier);
-      await pressChord(this.platform, this.sim, all.key, all.held);
-      await this.platform.pressKey(this.sim, 'Backspace');
+      await pressChord(this.sim, all.key, all.held);
+      await this.sim.pressKey('Backspace');
     }
     await this.sim.typeText(run);
     await this.keepsFocus(watch, id, 'The field lost keyboard focus while the text was typed, so some of the text can be in a different control');
@@ -189,7 +191,7 @@ export class Input {
   async chord(keys: string): Promise<void> {
     const chord = parseChord(keys, this.platform.primaryModifier);
     await this.guard(true);
-    await pressChord(this.platform, this.sim, chord.key, chord.held);
+    await pressChord(this.sim, chord.key, chord.held);
   }
 
   async perform(actions: ActionSequence[]): Promise<void> {
