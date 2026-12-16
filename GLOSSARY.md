@@ -51,12 +51,16 @@ An operation that the accessibility API performs on one element (press, set valu
 _Avoid_: semantic action
 
 **Raw input**:
-Synthetic keyboard, pointer or wheel events. They go to the Frontmost app.
+Synthetic keyboard, pointer or wheel events. They go to the Frontmost app, or in Background mode to the process of the Session app.
 _Avoid_: native input, OS events
 
 **Frontmost guard**:
 The rule that Raw input is sent only while the Session app is the Frontmost app.
 _Avoid_: focus check
+
+**Background mode**:
+A session with `appium:background`. The driver never brings an app to the front and does not move the pointer.
+_Avoid_: headless mode, hidden mode
 
 **Chord**:
 Keys pressed together, written as `primary+s`, where `primary` is Cmd on macOS and Ctrl elsewhere.

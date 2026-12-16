@@ -4,6 +4,16 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.8]
+
+### Added
+
+- macOS: background mode. With the capability `appium:background`, the driver never brings an app to the front and does not move the pointer, so a person can use the Mac while a suite runs. Raw input goes to the process of the Session app. A screenshot shows only the windows of the Session app. The session-create response has `xa11y:background`, and `GET /xa11y/status` has `background`: what the mode gives on this Host and for this app. The README section "Background mode" has the input that the mode refuses and the limit for the order of the windows. The session needs `appium:app` or `appium:appName`.
+
+### Changed
+
+- macOS: the chords that lock the screen (`ctrl+cmd+q`), log the user out (`cmd+shift+q`) and open Force Quit (`cmd+option+esc`) fail with `invalid argument` in each session, from `xa11y: chord` and from W3C key actions. Before, the driver sent them.
+
 ## [0.1.7]
 
 ### Fixed
