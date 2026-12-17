@@ -136,6 +136,15 @@ async function click(ctx: ActionContext, button: MouseButtonName, count: number)
   ctx.state.synced = true;
 }
 
+/** Refuses keys that are a chord that locks or ends the Desktop session of the user, in each mode and in each order. */
+export function refuseSystemChord(platform: Platform, keys: Iterable<string>): void {
+  const down = [...keys];
+  const does = platform.systemChord?.(new Set(down));
+  if (does) {
+    throw new errors.InvalidArgumentError(`${down.join('+')} ${does} on the Host, so the driver does not send it`);
+  }
+}
+
 /** Refuses the call before its first event when its keys, with the keys that are down, make a chord that `refuse` does not send. */
 function checkChords(ctx: ActionContext, sequences: ActionSequence[], refuse: (down: Set<string>) => void): void {
   const down = new Set(ctx.state.keys);
@@ -260,6 +269,7 @@ function checkDurations(sequences: ActionSequence[]): void {
 
 export async function perform(ctx: ActionContext, sequences: ActionSequence[]): Promise<void> {
   checkDurations(sequences);
+  checkChords(ctx, sequences, (down) => refuseSystemChord(ctx.platform, down));
   checkChords(ctx, sequences, (down) => ctx.input.refuses?.([...down]));
   try {
     await performTicks(ctx, sequences);

@@ -257,6 +257,13 @@ export const mac: Platform = {
   },
   rawInput,
   background: macBackground(appKind, screens),
+  systemChord(keys) {
+    const down = new Set([...keys].map((k) => k.toLowerCase()));
+    if (down.has('q') && down.has('meta') && (down.has('ctrl') || down.has('shift'))) {
+      return down.has('ctrl') ? 'locks the screen' : 'logs the user out';
+    }
+    return down.has('escape') && down.has('meta') && down.has('alt') ? 'opens the Force Quit window' : undefined;
+  },
   screens,
   windowShadow: async () => NO_FRAME,
   elementRect: async (el) => el.bounds,

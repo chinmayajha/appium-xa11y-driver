@@ -4,7 +4,7 @@ import type { Background, Platform, Point, RawInput } from '../platforms';
 import type { Screen } from '../screen';
 import type { Target } from '../target';
 import type { Tree } from '../tree';
-import { newInputState, perform, pressChord, release, type ActionContext, type ActionSequence } from './actions';
+import { newInputState, perform, pressChord, refuseSystemChord, release, type ActionContext, type ActionSequence } from './actions';
 import { isSpecialKey, parseChord, w3cKey } from './keys';
 
 // Raw keyboard input on Linux cannot type control characters, so they are sent as the keys that make them.
@@ -103,6 +103,10 @@ export class Input {
   async type(text: string, id?: string): Promise<void> {
     await this.front();
     const chars = [...text].map(typedChar);
+    for (const ch of this.state.keys.size ? new Set(chars) : []) {
+      refuseSystemChord(this.platform, [...this.state.keys, keyFor(ch, false) ?? ch]);
+    }
+    this.sim.refuses?.(chars.flatMap((ch) => keyFor(ch, false) ?? []));
     const el = id === undefined ? undefined : await this.tree.element(id);
     const clicked = el !== undefined && await el.focus().then(() => false, () => this.rawClick(id as string).then(() => true));
     // An app that is behind and draws with a browser engine takes keys only after a click in its window, and reports the focus without one.
@@ -237,6 +241,7 @@ export class Input {
 
   async chord(keys: string): Promise<void> {
     const chord = parseChord(keys, this.platform.primaryModifier);
+    refuseSystemChord(this.platform, [...this.state.keys, ...chord.held, chord.key]);
     await this.guard(true);
     await pressChord(this.sim, chord.key, chord.held);
   }
