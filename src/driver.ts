@@ -3,11 +3,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { BaseDriver, errors, normalizeBasePath } from 'appium/driver';
 import { util } from 'appium/support';
+import type { Rect } from '@crowecawcaw/xa11y';
 import type { DefaultCreateSessionResult, DriverCaps, DriverData, ExecuteMethodMap, UpdateServerCallback, W3CDriverCaps } from '@appium/types';
 import { desiredCapConstraints, type Xa11yConstraints } from './constraints';
 import { asWebDriverError } from './errors';
 import { Input, type ActionSequence } from './input';
-import { currentPlatform, type Platform } from './platforms';
+import { currentPlatform, type Background, type Platform } from './platforms';
+import { notSupportedYet } from './platforms/platform';
 import { Screen } from './screen';
 import { Target } from './target';
 import { LOCATOR_STRATEGIES, Tree } from './tree';
@@ -17,6 +19,8 @@ interface Session {
   target: Target;
   tree: Tree;
   input: Input;
+  /** Set in a session with `appium:background`: the Session app stays behind other windows. */
+  background?: Background;
 }
 
 const DEFAULT_LAUNCH_TIMEOUT_MS = 20000;
@@ -49,7 +53,8 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
       const send = (code: number, value: object) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify({ value }));
       const platform = currentPlatform();
       try {
-        send(200, { platformName: platform.platformName, ...await platform.permissions?.(), ...await platform.readiness?.() });
+        const [permissions, readiness, background] = await Promise.all([platform.permissions?.(), platform.readiness?.(), platform.background?.support()]);
+        send(200, { platformName: platform.platformName, ...permissions, ...readiness, ...(background ? { background } : {}) });
       } catch (e) {
         send(500, { error: 'unknown error', message: (e as Error).message });
       }
@@ -67,7 +72,14 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
 
   validateDesiredCaps(caps: any): caps is DriverCaps<Xa11yConstraints> {
     const valid = super.validateDesiredCaps(caps);
-    requireHost(currentPlatform(), caps.platformName);
+    const platform = currentPlatform();
+    requireHost(platform, caps.platformName);
+    if (caps.background && !caps.app && !caps.appName) {
+      throw new errors.InvalidArgumentError('appium:background needs appium:app or appium:appName: a session for the Frontmost app cannot keep that app behind');
+    }
+    if (caps.background && !platform.background) {
+      throw new errors.SessionNotCreatedError(notSupportedYet(platform.platformName, 'appium:background').message);
+    }
     return valid;
   }
 
@@ -90,14 +102,24 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
     const result = await super.createSession(w3cCaps1, w3cCaps2, w3cCaps3, driverData);
     try {
       const platform = currentPlatform();
-      const target = new Target(platform, this.opts.launchTimeout ?? DEFAULT_LAUNCH_TIMEOUT_MS);
+      const background = this.opts.background ? platform.background : undefined;
+      const host = await background?.support();
+      if (host?.input === 'none') {
+        throw new errors.SessionNotCreatedError(`appium:background is not possible on this Host: ${host.reason}`);
+      }
+      const target = new Target(platform, this.opts.launchTimeout ?? DEFAULT_LAUNCH_TIMEOUT_MS, Boolean(background));
       const tree = new Tree(target, platform);
-      this.session = { platform, target, tree, input: new Input(target, tree, platform, this.screen) };
+      this.session = { platform, target, tree, input: new Input(target, tree, platform, this.screen, background), background };
       if (this.opts.app) {
         await target.launch(this.opts.app, this.opts.appArguments ?? []);
       } else {
         await target.attach({ name: this.opts.appName });
         await target.activate().catch(() => undefined);
+      }
+      if (background) {
+        const support = await background.support(target.app);
+        Object.assign(result[1], { 'xa11y:background': support });
+        Object.assign(this.caps, { 'xa11y:background': support });
       }
     } catch (e) {
       const hint = this.session?.platform.permissionHint;
@@ -134,7 +156,7 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
     };
     const warn = (e: Error) => this.log.warn(`${cmd} failed, and an artifact could not be saved: ${e.message}`);
     await mkdir(dir, { recursive: true }).catch(warn);
-    await Promise.all([save('xml', () => tree.source()).catch(warn), save('png', () => this.screen.capture()).catch(warn)]);
+    await Promise.all([save('xml', () => tree.source()).catch(warn), save('png', () => this.capture()).catch(warn)]);
     await this.pruneFailures(dir).catch(warn);
   }
 
@@ -221,12 +243,18 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
     return (await this.s.tree.state(id)).selected;
   }
 
+  /** The desktop, or in background mode the windows of the Session app only, which a capture of the desktop would show under other windows. */
+  private async capture(rect?: Rect): Promise<Buffer> {
+    const s = this.session;
+    return s?.background ? s.background.capture(s.target.app, rect) : this.screen.capture(rect);
+  }
+
   async getScreenshot(): Promise<string> {
-    return (await this.screen.capture()).toString('base64');
+    return (await this.capture()).toString('base64');
   }
 
   async getElementScreenshot(id: string): Promise<string> {
-    return (await this.screen.capture(await this.s.tree.visibleRect(id))).toString('base64');
+    return (await this.capture(await this.s.tree.visibleRect(id))).toString('base64');
   }
 
   async performActions(actions: ActionSequence[]): Promise<void> {
@@ -238,7 +266,7 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
   }
 
   async getWindowRect() {
-    return this.screen.desktop();
+    return this.session?.background ? this.session.background.screen() : this.screen.desktop();
   }
 
   async setWindowRect(x: number | null, y: number | null, width: number | null, height: number | null) {
@@ -262,6 +290,9 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
   }
 
   async xa11yFocusWindow(name?: string): Promise<void> {
+    if (this.s.background) {
+      throw new errors.UnsupportedOperationError('xa11y: focusWindow brings a window to the front, so a session with appium:background refuses it');
+    }
     await this.s.target.focusWindow(name);
   }
 
@@ -275,6 +306,9 @@ export class Xa11yDriver extends BaseDriver<Xa11yConstraints> {
   }
 
   async xa11ySwitchApp(name?: string, pid?: number): Promise<{ pid: number | null; name: string }> {
+    if (this.s.background && !name && !pid) {
+      throw new errors.InvalidArgumentError('In a session with appium:background, xa11y: switchApp needs a name or a pid: the Frontmost app is not an app that stays behind');
+    }
     const app = await this.s.target.attach({ name, pid });
     return { pid: app.pid, name: app.name };
   }

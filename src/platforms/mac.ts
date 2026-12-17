@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { App, inputSim, type Rect } from '@crowecawcaw/xa11y';
 import { errors } from 'appium/driver';
 import { activateWindow, quit, rawString, simInput, startedAt } from './common';
-import { clearFlags, grants, manualAccessibility, postButton, postDrag, postPixelScroll, runningPids, screenRects } from './mac-events';
+import { macBackground, type AppKind } from './mac-background';
+import { bundleOf, clearFlags, grants, manualAccessibility, postButton, postDrag, postPixelScroll, runningPids, screenRects } from './mac-events';
 import { NO_FRAME, xy, type Permissions, type Platform, type RawInput } from './platform';
 
 const run = promisify(execFile);
@@ -98,20 +99,33 @@ function chromiumOf(bundle: string): Chromium | undefined {
   return existsSync(path.join(frameworks, 'Chromium Embedded Framework.framework')) ? 'cef' : undefined;
 }
 
-/** Whether the app is built on Chromium (Electron, CEF, Chrome, Edge, Brave) or Gecko (Firefox), which read their own arguments. */
-function ownSession(bundle: string): boolean {
+// Chromium stops drawing a window that other windows cover, so an image of the window is old; with this flag it keeps drawing.
+const DRAWS_BEHIND_FLAG = '--disable-backgrounding-occluded-windows';
+
+/** The engine of an app built on Chromium (Electron, CEF, Chrome, Edge, Brave) or Gecko (Firefox), which read their own arguments. */
+function engineOf(bundle: string): AppKind['engine'] {
   const frameworks = path.join(bundle, 'Contents', 'Frameworks');
   const names = existsSync(frameworks) ? readdirSync(frameworks) : [];
-  return names.some((name) => existsSync(path.join(frameworks, name, 'Resources', 'resources.pak')))
-    || existsSync(path.join(bundle, 'Contents', 'MacOS', 'XUL'));
+  if (names.some((name) => existsSync(path.join(frameworks, name, 'Resources', 'resources.pak')))) {
+    return 'chromium';
+  }
+  return existsSync(path.join(bundle, 'Contents', 'MacOS', 'XUL')) ? 'gecko' : undefined;
 }
+
+const commandOf = (pid: number) => out('ps', ['-o', 'command=', '-p', String(pid)]).catch(() => '');
 
 /** Whether a running Chromium app gives its web tree: it started with the flag, or Electron takes AXManualAccessibility. */
 async function webTreeOn(pid: number, chromium: Chromium): Promise<boolean> {
-  if ((await out('ps', ['-o', 'command=', '-p', String(pid)]).catch(() => '')).includes(RENDERER_FLAG)) {
+  if ((await commandOf(pid)).includes(RENDERER_FLAG)) {
     return true;
   }
   return chromium === 'electron' && manualAccessibility(pid).catch(() => false);
+}
+
+async function appKind(pid: number): Promise<AppKind> {
+  const bundle = await bundleOf(pid);
+  const engine = bundle ? engineOf(bundle) : undefined;
+  return { engine, drawsBehind: engine === undefined || (engine === 'chromium' && (await commandOf(pid)).includes(DRAWS_BEHIND_FLAG)) };
 }
 
 /** Quits the app and waits for its process to end, so a new instance can start with the flag. */
@@ -126,6 +140,19 @@ async function stop(pid: number, timeoutMs: number): Promise<void> {
 // A JXA run costs about 100 ms and the screens rarely change, so pointer sequences close together share one read.
 const SCREENS_TTL_MS = 2000;
 let screenRead: { at: number; rects: Promise<Rect[]> } | undefined;
+
+function screens(): Promise<Rect[]> {
+  if (!screenRead || Date.now() - screenRead.at >= SCREENS_TTL_MS) {
+    const read = { at: Date.now(), rects: screenRects() };
+    read.rects.catch(() => {
+      if (screenRead === read) {
+        screenRead = undefined;
+      }
+    });
+    screenRead = read;
+  }
+  return screenRead.rects;
+}
 
 async function frontmost(): Promise<App | undefined> {
   return App.foreground({ timeout: 0 }).catch(() => undefined);
@@ -193,7 +220,7 @@ export const mac: Platform = {
     return p.next ?? (denied ? `${p.grantTo} has ${ALL_GRANTS}. If you gave one after Appium started, ${restart()}` : '');
   },
   permissions,
-  async launch(app, args, timeoutMs) {
+  async launch(app, args, timeoutMs, behind = false) {
     const bundle = await bundlePath(app);
     const id = await requiredBundleId(bundle);
     const chromium = chromiumOf(bundle);
@@ -202,15 +229,16 @@ export const mac: Platform = {
     if (before.size && !args.length) {
       const pid = Math.max(...before);
       if (!chromium || await webTreeOn(pid, chromium)) {
-        await run('open', ['-a', bundle]);
+        await run('open', [...(behind ? ['-g'] : []), '-a', bundle]);
         return pid;
       }
       await stop(pid, timeoutMs);
       before = await runningPids(id, bundle);
     }
-    const own = chromium ? [RENDERER_FLAG] : ownSession(bundle) ? [] : [PERSISTENCE_FLAG, 'YES'];
-    const all = own.length && !args.includes(own[0]) ? [...args, ...own] : args;
-    await run('open', ['-n', '-a', bundle, ...(all.length ? ['--args', ...all] : [])]);
+    const engine = engineOf(bundle);
+    const own = [chromium ? [RENDERER_FLAG] : engine ? [] : [PERSISTENCE_FLAG, 'YES'], behind && engine === 'chromium' ? [DRAWS_BEHIND_FLAG] : []];
+    const all = [...args, ...own.filter((flag) => flag.length && !args.includes(flag[0])).flat()];
+    await run('open', [...(behind ? ['-g'] : []), '-n', '-a', bundle, ...(all.length ? ['--args', ...all] : [])]);
     return newestPid(id, bundle, before, timeoutMs);
   },
   async isFrontmost(app) {
@@ -228,18 +256,8 @@ export const mac: Platform = {
     });
   },
   rawInput,
-  async screens() {
-    if (!screenRead || Date.now() - screenRead.at >= SCREENS_TTL_MS) {
-      const read = { at: Date.now(), rects: screenRects() };
-      read.rects.catch(() => {
-        if (screenRead === read) {
-          screenRead = undefined;
-        }
-      });
-      screenRead = read;
-    }
-    return screenRead.rects;
-  },
+  background: macBackground(appKind, screens),
+  screens,
   windowShadow: async () => NO_FRAME,
   elementRect: async (el) => el.bounds,
   stableId: (el) => el.stableId ?? '',

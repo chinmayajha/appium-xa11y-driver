@@ -17,11 +17,11 @@ export class WebDriverError extends Error {
 
 /** A plain W3C WebDriver client over fetch. */
 export class Session {
-  private constructor(private url: string, public id: string) {}
+  private constructor(private url: string, public id: string, public capabilities: Record<string, unknown>) {}
 
   static async create(url: string, caps: Record<string, unknown>): Promise<Session> {
-    const value = await request(url, 'POST', '/session', { capabilities: { alwaysMatch: caps, firstMatch: [{}] } });
-    return new Session(url, (value as { sessionId: string }).sessionId);
+    const value = await request(url, 'POST', '/session', { capabilities: { alwaysMatch: caps, firstMatch: [{}] } }) as { sessionId: string; capabilities: Record<string, unknown> };
+    return new Session(url, value.sessionId, value.capabilities);
   }
 
   call<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
