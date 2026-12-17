@@ -196,6 +196,18 @@ describe('background mode', { skip: !fx.background && 'this Host OS has no backg
     await rejectsWith(s.click(await s.find('xpath', fx.menuButton!.xpath)), REFUSED);
   });
 
+  test('a chord that locks or ends the Desktop session of the user is refused before the Command rule, in each order and on each path', async () => {
+    for (const chord of ['ctrl+cmd+q', 'cmd+shift+q', 'shift+option+command+Q', 'cmd+alt+esc', 'q+ctrl+cmd', 'esc+option+cmd']) {
+      await rejectsWith(s.execute('xa11y: chord', { keys: chord }), 'invalid argument');
+    }
+    const down = (...values: string[]) => keyboard(values.map((value) => ({ type: 'keyDown', value })));
+    await rejectsWith(s.actions(down(CTRL, META, 'q')), 'invalid argument');
+    await rejectsWith(s.actions(down('Q', SHIFT, META)), 'invalid argument');
+    await s.actions(down(CTRL));
+    await rejectsWith(s.execute('xa11y: chord', { keys: 'cmd+q' }), 'invalid argument');
+    await s.releaseActions();
+  });
+
   test('the commands that bring an app to the front are refused or keep the app behind', async () => {
     await rejectsWith(s.execute('xa11y: focusWindow'), 'unsupported operation');
     await rejectsWith(s.execute('xa11y: switchApp'), 'invalid argument');

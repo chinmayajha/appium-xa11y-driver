@@ -120,6 +120,8 @@ export interface Platform {
   rawInput(): RawInput;
   /** Background mode, where the OS can operate an app that is behind other windows. */
   readonly background?: Background;
+  /** What the keys do to the Desktop session of the user (lock it, end it) when all of them are down, in each order; the driver must never send such a chord. */
+  systemChord?(keys: ReadonlySet<string>): string | undefined;
   /** The rect of each screen that the pointer can reach, read without a screen capture, where the OS gives one. */
   screens?(): Promise<Rect[]>;
   /** What the window's move and resize geometry adds around the visible frame that elementRect gives. */
