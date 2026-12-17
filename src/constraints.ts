@@ -6,6 +6,7 @@ export const desiredCapConstraints = {
   launchTimeout: { isNumber: true },
   terminateOnDelete: { isBoolean: true },
   failureArtifacts: { isString: true },
+  background: { isBoolean: true },
 } as const;
 
 export type Xa11yConstraints = typeof desiredCapConstraints;

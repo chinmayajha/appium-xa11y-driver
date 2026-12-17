@@ -17,6 +17,8 @@ export interface Fixtures {
   table?: { app: string; rows: string; headers: [string, string]; tabs: [string, string]; newRow: string };
   /** The name of the calculator app, where `appium:app` takes a name in place of the app id. */
   calculatorName?: string;
+  /** Where the Host has background mode: an app with a window that can hold the editor window, and a script that prints the pid of the Frontmost app, the pointer, and the windows from front to back as JSON. */
+  background?: { cover: string; hostState: [string, ...string[]] };
 }
 
 const fixtures: Record<string, Fixtures> = {
@@ -32,6 +34,14 @@ const fixtures: Record<string, Fixtures> = {
     checkBox: { app: 'com.apple.TextEdit', xpath: "//check_box[@name='bold']" },
     menuButton: { app: 'com.apple.TextEdit', xpath: "//combo_box[@type='AXPopUpButton']" },
     calculatorName: 'calculator',
+    background: {
+      cover: 'com.apple.Dictionary',
+      hostState: ['osascript', '-l', 'JavaScript', '-e', `ObjC.import('AppKit'); ObjC.import('CoreGraphics');
+        const p = $.CGEventGetLocation($.CGEventCreate(null));
+        const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)))
+          .filter((w) => w.kCGWindowLayer === 0).map((w) => ({ pid: w.kCGWindowOwnerPID, ...w.kCGWindowBounds }));
+        JSON.stringify({ front: $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier, pointer: [p.x, p.y], windows });`],
+    },
     table: {
       app: 'com.apple.ActivityMonitor',
       rows: '//list/tree_item',

@@ -136,6 +136,22 @@ async function click(ctx: ActionContext, button: MouseButtonName, count: number)
   ctx.state.synced = true;
 }
 
+/** Refuses the call before its first event when its keys, with the keys that are down, make a chord that `refuse` does not send. */
+function checkChords(ctx: ActionContext, sequences: ActionSequence[], refuse: (down: Set<string>) => void): void {
+  const down = new Set(ctx.state.keys);
+  const ticks = Math.max(0, ...sequences.map((s) => s.actions.length));
+  for (let tick = 0; tick < ticks; tick++) {
+    for (const a of sequences.map((s) => s.actions[tick])) {
+      if (a?.type === 'keyDown') {
+        down.add(w3cKey(a.value ?? ''));
+        refuse(down);
+      } else if (a?.type === 'keyUp') {
+        down.delete(w3cKey(a.value ?? ''));
+      }
+    }
+  }
+}
+
 type Handler = (ctx: ActionContext, a: Action, rest: Action[]) => Promise<number>;
 
 const ACTIONS: Record<string, Handler> = {
@@ -211,6 +227,7 @@ const ACTIONS: Record<string, Handler> = {
 // xa11y's chord does not wait for its modifier release, so a key sent right after it can still carry the modifiers.
 export async function pressChord(input: RawInput, key: string, held: string[]): Promise<void> {
   const down: string[] = [];
+  input.refuses?.([...held, key]);
   try {
     for (const m of held) {
       await input.keyDown(m);
@@ -243,6 +260,7 @@ function checkDurations(sequences: ActionSequence[]): void {
 
 export async function perform(ctx: ActionContext, sequences: ActionSequence[]): Promise<void> {
   checkDurations(sequences);
+  checkChords(ctx, sequences, (down) => ctx.input.refuses?.([...down]));
   try {
     await performTicks(ctx, sequences);
   } catch (e) {
@@ -295,6 +313,7 @@ async function attempt(failures: unknown[], step: () => Promise<void>): Promise<
 
 export async function release(ctx: ActionContext): Promise<void> {
   const failures: unknown[] = [];
+  ctx.input.forgetPresses?.();
   try {
     for (const button of ctx.state.buttons) {
       await attempt(failures, () => ctx.input.releaseButton(ctx.state.pointer, button));

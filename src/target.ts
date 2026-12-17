@@ -4,6 +4,7 @@ import type { Platform } from './platforms';
 import { mainWindow } from './platforms/common';
 
 const WINDOW_WAIT_MS = 5000;
+const TAKES_FRONT_MS = [0, 300, 700, 1000];
 
 const plainName = (name: string) => name.normalize('NFC').replace(/\p{Cf}/gu, '').trim().toLowerCase();
 
@@ -26,7 +27,8 @@ export class Target {
   private current?: App;
   private launched: Launched[] = [];
 
-  constructor(private platform: Platform, private timeoutMs: number) {}
+  /** With `behind`, the session never brings an app to the front. */
+  constructor(private platform: Platform, private timeoutMs: number, private behind = false) {}
 
   get app(): App {
     if (!this.current) {
@@ -38,14 +40,33 @@ export class Target {
   /** Starts the app, or attaches to the running instance where the platform reopens it; only a started process stops with the session. */
   async launch(app: string, args: string[] = []): Promise<App> {
     const running = await this.platform.runningPid(app);
-    const pid = await this.platform.launch(app, args, this.timeoutMs);
+    const front = this.behind ? await App.foreground({ timeout: 0 }).catch(() => undefined) : undefined;
+    const pid = await this.platform.launch(app, args, this.timeoutMs, this.behind);
     if (pid !== running) {
       this.launched.push({ pid, appId: app, started: await this.platform.startedAt(pid) });
     }
     this.current = await App.byPid(pid, { timeout: this.timeoutMs });
     await this.waitForWindow(Math.min(this.timeoutMs, WINDOW_WAIT_MS));
-    await this.platform.activate(this.current).catch(() => undefined);
+    if (this.behind) {
+      await this.giveFrontBack(front);
+    } else {
+      await this.platform.activate(this.current).catch(() => undefined);
+    }
     return this.current;
+  }
+
+  /** An app can take the front when it starts, whatever the OS was asked (Electron always, TextEdit right after a different app came to the front); the app that had the front then gets it back. */
+  private async giveFrontBack(front?: App): Promise<void> {
+    if (!front || front.pid === this.app.pid) {
+      return;
+    }
+    for (const wait of TAKES_FRONT_MS) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (await this.platform.isFrontmost(this.app).catch(() => false)) {
+        await this.platform.activate(front).catch(() => this.platform.background?.giveFront(front)).catch(() => undefined);
+        return;
+      }
+    }
   }
 
   private async waitForWindow(ms: number): Promise<void> {
@@ -100,7 +121,9 @@ export class Target {
   }
 
   async activate(): Promise<void> {
-    await this.platform.activate(this.app);
+    if (!this.behind) {
+      await this.platform.activate(this.app);
+    }
   }
 
   /** Whether the Session app's process still has an accessible app. */

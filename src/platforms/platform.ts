@@ -57,10 +57,41 @@ export interface RawInput {
   pressButton(at: Point, button: MouseButtonName): Promise<void>;
   /** Release a mouse button at the point, where the pointer is. */
   releaseButton(at: Point, button: MouseButtonName): Promise<void>;
+  /** Drop each press that the input keeps for its release and did not send. */
+  forgetPresses?(): void;
   /** Tap a key and return when the next synthetic key can no longer carry its flags. */
   pressKey(key: string): Promise<void>;
   /** Release keys and return when the next synthetic key can no longer carry them. */
   releaseKeys(keys: string[]): Promise<void>;
+  /** Throws when this Raw input sends no chord of these keys, so a caller can refuse a chord before its first key goes out. */
+  refuses?(keys: string[]): void;
+}
+
+/** What a session with `appium:background` can do: the `xa11y:background` value of the session and of `GET /xa11y/status`. */
+export interface BackgroundSupport {
+  /** `full`: accessibility actions and Raw input reach an app that is behind other windows. `none`: the Host cannot do this. */
+  input: 'full' | 'none';
+  screenshots: boolean;
+  /** Why the input or the screenshots are off. */
+  reason?: string;
+}
+
+/** Operates an app that stays behind other windows, and never brings it to the front. */
+export interface Background {
+  /** What the Host gives for the app, or for any app when none is given. */
+  support(app?: App): Promise<BackgroundSupport>;
+  /** Raw input that goes to the process of the app, and never to the Frontmost app. */
+  rawInput(app: () => App): RawInput;
+  /** A PNG of the windows of the app at their Desktop positions, one pixel for each point, with the rest blank; all of screen(), or the part under the rect. */
+  capture(app: App, rect?: Rect): Promise<Buffer>;
+  /** The rect that capture() draws. */
+  screen(): Promise<Rect>;
+  /** Whether keys reach the app only after a click in its window. */
+  keysNeedClick(app: App): Promise<boolean>;
+  /** Brings an app to the front that has no window to activate, such as the Finder with only the desktop. */
+  giveFront(app: App): Promise<void>;
+  /** Why a press on the element would bring the window of its app above other windows; undefined when it would not. */
+  raises(el: Element): string | undefined;
 }
 
 /** What differs between operating systems and xa11y does not cover. */
@@ -77,8 +108,8 @@ export interface Platform {
   readiness?(): Promise<Readiness>;
   /** Why an element can have no bounds on this Host, for the error of a call that needs them. */
   readonly unplacedHint?: string;
-  /** Start the app and return the pid of the process that owns its windows. */
-  launch(app: string, args: string[], timeoutMs: number): Promise<number>;
+  /** Start the app and return the pid of the process that owns its windows; with `behind`, ask the OS not to bring it to the front. */
+  launch(app: string, args: string[], timeoutMs: number, behind?: boolean): Promise<number>;
   /** Whether the app owns the active window of the Desktop session. */
   isFrontmost(app: App): Promise<boolean>;
   /** The name of the Frontmost app, for error messages. */
@@ -87,6 +118,8 @@ export interface Platform {
   activate(app: App, window?: Element): Promise<void>;
   /** Raw input that goes to the Frontmost app, for one session. */
   rawInput(): RawInput;
+  /** Background mode, where the OS can operate an app that is behind other windows. */
+  readonly background?: Background;
   /** The rect of each screen that the pointer can reach, read without a screen capture, where the OS gives one. */
   screens?(): Promise<Rect[]>;
   /** What the window's move and resize geometry adds around the visible frame that elementRect gives. */
