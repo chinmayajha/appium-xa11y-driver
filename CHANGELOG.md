@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format is [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.9]
+
+### Changed
+
+- The package metadata has the website of the author. The driver has no change.
+
 ## [0.1.8]
 
 ### Added
